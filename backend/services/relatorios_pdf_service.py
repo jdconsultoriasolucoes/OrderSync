@@ -268,7 +268,7 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
 
     # Header Block
     c.setFillColor(colors.black)
-    c.setFont("Helvetica-Bold", 10)
+    c.setFont("Helvetica-Bold", 12)
     
     data_carregamento = carga.get('data_carregamento')
     data_str = data_carregamento.strftime('%d/%m/%Y') if data_carregamento else '____/____/____'
@@ -286,26 +286,32 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
 
     if is_ret:
         # Tudo em uma única linha no topo para economizar espaço
-        c.drawString(0.7*cm, y, f"Filial: {filial_str}")
-        c.drawString(6.0*cm, y, f"RETIRADA Nº: {carga.get('numero_carga') or ''}")
-        c.drawString(11.5*cm, y, f"DATA RETIRADA: {data_str}")
+        filial_text = f"FILIAL: {filial_str}"
+        c.drawString(0.7*cm, y, filial_text)
+        filial_w = c.stringWidth(filial_text, "Helvetica-Bold", 12)
+        pos_ret = max(7.0*cm, 0.7*cm + filial_w + 0.6*cm)
+        c.drawString(pos_ret, y, f"RETIRADA Nº: {carga.get('numero_carga') or ''}")
+        c.drawString(pos_ret + 5.5*cm, y, f"DATA RETIRADA: {data_str}")
         c.drawRightString(width - 0.7*cm, y, f"P. LÍQ: {_br_number(total_liq_val, 0)} kg   |   P. BRUTO: {_br_number(total_bruto_val, 0)} kg")
-        y -= 0.6*cm
+        y -= 0.65*cm
     else:
-        c.drawString(0.7*cm, y, f"Filial: {filial_str}")
-        c.drawString(8.0*cm, y, f"CARGA Nº: {carga.get('numero_carga') or carga.get('id') or ''}")
+        filial_text = f"FILIAL: {filial_str}"
+        c.drawString(0.7*cm, y, filial_text)
+        filial_w = c.stringWidth(filial_text, "Helvetica-Bold", 12)
+        pos_carga = max(11.0*cm, 0.7*cm + filial_w + 0.8*cm)
+        c.drawString(pos_carga, y, f"CARGA Nº: {carga.get('numero_carga') or carga.get('id') or ''}")
         c.drawRightString(width - 0.7*cm, y, f"DATA CARREGAMENTO: {data_str}")
-        y -= 0.5*cm
+        y -= 0.55*cm
 
         c.drawString(0.7*cm, y, f"TRANSPORTADORA: {carga.get('transportadora') or 'Próprio'}")
         c.drawRightString(width - 0.7*cm, y, f"TOTAL P. LÍQ: {_br_number(total_liq_val, 0)} kg   |   TOTAL P. BRUTO: {_br_number(total_bruto_val, 0)} kg")
-        y -= 0.55*cm
+        y -= 0.6*cm
 
         c.drawString(0.7*cm, y, f"MOTORISTA: {carga.get('motorista') or '-'}")
         c.drawRightString(width - 0.7*cm, y, f"VEÍCULO: {carga.get('modelo') or '-'} / PLACA: {carga.get('veiculo_placa') or '-'}")
-        y -= 0.7*cm
+        y -= 0.75*cm
     
-    y -= 0.7*cm
+    y -= 0.65*cm
 
     # Table columns: CÓDIGO | CLIENTE | N. FANTASIA | MUNICÍPIO | ORDEM | PESO LÍQ. ACUM | OBSERVAÇÕES
     styles = getSampleStyleSheet()
@@ -315,15 +321,15 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
     style_wrapped.textColor = colors.black
 
     style_header_col = copy(styles["Normal"])
-    style_header_col.fontSize = 8
-    style_header_col.leading = 9
+    style_header_col.fontSize = 10
+    style_header_col.leading = 11
     style_header_col.textColor = colors.white
     style_header_col.fontName = 'Helvetica-Bold'
     style_header_col.alignment = 2  # Right
 
     style_header_left = copy(styles["Normal"])
-    style_header_left.fontSize = 8
-    style_header_left.leading = 9
+    style_header_left.fontSize = 10
+    style_header_left.leading = 11
     style_header_left.textColor = colors.white
     style_header_left.fontName = 'Helvetica-Bold'
     style_header_left.alignment = 0  # Left
@@ -713,28 +719,31 @@ def _desenhar_romaneio_logic(c, carga, pedidos, width, height):
 
     # Header Info: Filial, CARGA Nº, DATA
     c.setFillColor(colors.black)
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(0.7*cm, y, f"Filial: {filial_str}")
-    c.drawString(8.0*cm, y, f"CARGA Nº: {carga.get('numero_carga') or carga.get('id') or ''}")
+    c.setFont("Helvetica-Bold", 12)
+    filial_text = f"FILIAL: {filial_str}"
+    c.drawString(0.7*cm, y, filial_text)
+    filial_w = c.stringWidth(filial_text, "Helvetica-Bold", 12)
+    pos_carga = max(11.0*cm, 0.7*cm + filial_w + 0.8*cm)
+    c.drawString(pos_carga, y, f"CARGA Nº: {carga.get('numero_carga') or carga.get('id') or ''}")
     # Fix missing DATA CARREGAMENTO var definition issue
     data_carregamento = carga.get('data_carregamento')
     data_str = data_carregamento.strftime('%d/%m/%Y') if data_carregamento else '____/____/____'
     c.drawRightString(width - 0.7*cm, y, f"DATA CARREGAMENTO: {data_str}")
-    y -= 0.5*cm
+    y -= 0.55*cm
 
     # Calcular totais para o cabeçalho — canto direito
     t_liq = sum(getattr(p, 'peso_liquido_total', 0.0) or getattr(p, 'peso_total_kg', 0.0) or 0.0 for p in pedidos)
     t_bru = sum(getattr(p, 'peso_bruto_total', 0.0) or getattr(p, 'peso_total_kg', 0.0) or 0.0 for p in pedidos)
 
     # Bloco de transporte em duas linhas para evitar sobreposições horizontais
-    c.setFont("Helvetica-Bold", 10)
+    c.setFont("Helvetica-Bold", 12)
     c.drawString(0.7*cm, y, f"TRANSPORTADORA: {carga.get('transportadora') or 'Próprio'}")
     c.drawRightString(width - 0.7*cm, y, f"TOTAL P. LÍQ: {_br_number(t_liq, 0)} kg   |   TOTAL P. BRUTO: {_br_number(t_bru, 0)} kg")
-    y -= 0.55*cm
+    y -= 0.6*cm
 
     c.drawString(0.7*cm, y, f"MOTORISTA: {carga.get('motorista') or '-'}")
     c.drawRightString(width - 0.7*cm, y, f"VEÍCULO/PLACA: {carga.get('modelo') or '-'} / {carga.get('veiculo_placa') or '-'}")
-    y -= 0.8*cm
+    y -= 0.85*cm
 
     styles = getSampleStyleSheet()
     style_wrapped = copy(styles["Normal"])

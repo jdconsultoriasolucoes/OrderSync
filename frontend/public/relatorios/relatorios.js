@@ -965,7 +965,7 @@ async function abrirGerenciadorDeCarga(idCarga, numCarga) {
                 <div class="compact-header-container">
                     <div class="compact-header-info">
                         <div class="ch-field" style="min-width: 150px;">
-                            <label>Filial</label>
+                            <label>FILIAL</label>
                             <input type="text" id="in-header-filial" class="os-input os-input-sm" value="${filialFornecedor}" disabled>
                         </div>
                         <div class="ch-field" style="width: 80px;">
@@ -981,7 +981,7 @@ async function abrirGerenciadorDeCarga(idCarga, numCarga) {
                 <div class="compact-header-container">
                     <div class="compact-header-info" style="align-items: center; flex-wrap: wrap;">
                         <div class="ch-field" style="min-width: 120px;">
-                            <label>Filial</label>
+                            <label>FILIAL</label>
                             <input type="text" class="os-input os-input-sm" value="DISPET DISTRIBUIDORA" disabled>
                         </div>
                         <div class="ch-field" style="width: 80px;">
@@ -1004,7 +1004,7 @@ async function abrirGerenciadorDeCarga(idCarga, numCarga) {
             <div class="compact-header-container">
                 <div class="compact-header-info">
                     <div class="ch-field" style="min-width: 150px;">
-                        <label>Filial</label>
+                        <label>FILIAL</label>
                         <input type="text" id="in-header-filial" class="os-input os-input-sm" value="DISPET DISTRIBUIDORA" disabled>
                     </div>
                     <div class="ch-field" style="width: 80px;">

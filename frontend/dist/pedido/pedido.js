@@ -7,8 +7,9 @@ const API = {
   resumo: (id) => `${API_BASE}/api/pedidos/${id}/resumo`,
   cancelar: (id) => `${API_BASE}/api/pedidos/${id}/cancelar`,
   reenviar: (id) => `${API_BASE}/api/pedidos/${id}/reenviar_email`,
-  pdf: (id) => `${API_BASE}/api/pedido/${id}/pdf?t=${Date.now()}`, // endpoint de download direto padrão
+  pdf: (id) => `${API_BASE}/api/pedido/${id}/pdf?t=${Date.now()}`, // endpoint de download direto padrão (Confirmação)
   pdf_cliente: (id) => `${API_BASE}/api/pedido/${id}/pdf_cliente?t=${Date.now()}`, // endpoint de download cliente
+  pdf_orcamento_2: (id) => `${API_BASE}/api/pedido/${id}/pdf_orcamento_2?t=${Date.now()}`, // endpoint Orçamento 2 (sem comissão)
   camposFaturamento: (id) => `${API_BASE}/api/pedidos/${id}/campos_faturamento`,
 };
 
@@ -429,7 +430,7 @@ function renderTable(rows) {
           <td class="col-codigo">${codigoCliente}</td>
           <td>${cliente}</td>
           <td><span class="badge badge-gray">${modalidade}</span></td>
-          <td class="tar">${parseFloat(pesoLiquido.toFixed(3))} kg</td>
+          <td class="tar">${Math.round(pesoLiquido).toLocaleString('pt-BR')} kg</td>
           <td class="tar">${fmtMoney(valor)}</td>
           <td class="td-status" id="td-status-${id}">${statusHtml}</td>
           <td>${fornecedor}</td>
@@ -498,7 +499,7 @@ function renderCards(rows) {
             <span><b>Ped. Supra:</b> ${row.pedido_supra || '-'}</span>
             <span><b>Nota Fiscal:</b> ${row.nota_fiscal || '-'}</span>
             <span><b>Data Fat:</b> ${fmtDateOnly(row.data_faturamento)}</span>
-            <span><b>Peso Líq:</b> ${parseFloat(pesoLiquido.toFixed(3))} kg</span>
+            <span><b>Peso Líq:</b> ${Math.round(pesoLiquido).toLocaleString('pt-BR')} kg</span>
           </div>
         </div>
         <div class="order-card-footer">
@@ -783,21 +784,57 @@ async function openResumo(id) {
   if (actionsEl) {
     actionsEl.innerHTML = ""; // limpa
 
-    // 1. PDF Interno
-    const btnPdf = document.createElement("a");
-    btnPdf.className = "btn btn-outline";
-    btnPdf.href = API.pdf(id);
-    btnPdf.target = "_blank";
-    btnPdf.innerHTML = "📄 PDF Confirmação";
-    actionsEl.appendChild(btnPdf);
+    // 1. Dropdown Unificado de Relatórios / PDFs
+    const dropdownContainer = document.createElement("div");
+    dropdownContainer.className = "dropdown-docs-container";
 
-    // 1.1 PDF Cliente
-    const btnPdfCliente = document.createElement("a");
-    btnPdfCliente.className = "btn btn-outline";
-    btnPdfCliente.href = API.pdf_cliente(id);
-    btnPdfCliente.target = "_blank";
-    btnPdfCliente.innerHTML = "📄 PDF Orçamento (Cliente)";
-    actionsEl.appendChild(btnPdfCliente);
+    const btnDropdown = document.createElement("button");
+    btnDropdown.type = "button";
+    btnDropdown.className = "btn btn-outline";
+    btnDropdown.style.display = "inline-flex";
+    btnDropdown.style.alignItems = "center";
+    btnDropdown.style.gap = "8px";
+    btnDropdown.innerHTML = `<span>📄 Emitir Documento</span> <span style="font-size: 9px; transition: transform 0.2s;" id="arrowDocsDropdown">▼</span>`;
+
+    const dropdownMenu = document.createElement("div");
+    dropdownMenu.className = "dropdown-docs-menu";
+    dropdownMenu.id = "menuDocsDropdown";
+    dropdownMenu.innerHTML = `
+      <a href="${API.pdf(id)}" target="_blank" class="dropdown-doc-item">
+        <span style="font-size: 1.15rem;">🏢</span>
+        <div>
+          <div style="font-weight: 600; color: #0f172a;">PDF Confirmação</div>
+          <div style="font-size: 0.72rem; color: #64748b;">Interno (com comissão)</div>
+        </div>
+      </a>
+      <a href="${API.pdf_orcamento_2(id)}" target="_blank" class="dropdown-doc-item">
+        <span style="font-size: 1.15rem;">📋</span>
+        <div>
+          <div style="font-weight: 600; color: #0f172a;">PDF Orçamento 2</div>
+          <div style="font-size: 0.72rem; color: #64748b;">Interno (sem comissão)</div>
+        </div>
+      </a>
+      <a href="${API.pdf_cliente(id)}" target="_blank" class="dropdown-doc-item">
+        <span style="font-size: 1.15rem;">👤</span>
+        <div>
+          <div style="font-weight: 600; color: #0f172a;">PDF Orçamento (Cliente)</div>
+          <div style="font-size: 0.72rem; color: #64748b;">Proposta comercial simplificada</div>
+        </div>
+      </a>
+    `;
+
+    btnDropdown.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dropdownMenu.classList.toggle("show");
+      const arrow = document.getElementById("arrowDocsDropdown");
+      if (arrow) {
+        arrow.style.transform = dropdownMenu.classList.contains("show") ? "rotate(180deg)" : "rotate(0deg)";
+      }
+    });
+
+    dropdownContainer.appendChild(btnDropdown);
+    dropdownContainer.appendChild(dropdownMenu);
+    actionsEl.appendChild(dropdownContainer);
 
     // 2. Reenviar Email (REMOVIDO por solicitação do usuário)
     // const btnEmail = document.createElement("button"); ...
@@ -947,7 +984,7 @@ async function exportarCSV() {
       const dt = new Date(row.data_pedido || row.created_at).toLocaleDateString();
       const dtFat = row.data_faturamento ? new Date(row.data_faturamento).toLocaleDateString() : "";
       const cli = (row.cliente_nome || "").replace(/;/g, ",");
-      const peso = (row.peso_total ?? row.peso_liquido_calculado ?? 0).toString().replace(".", ",");
+      const peso = Math.round(Number(row.peso_total ?? row.peso_liquido_calculado ?? 0)).toString();
       const val = (row.valor_total || 0).toString().replace(".", ",");
       csv += `${id};${dt};${dtFat};${cli};${row.modalidade || ""};${peso};${val};${row.status_codigo || ""};${row.tabela_preco_nome || ""};${row.fornecedor || ""};${row.link_url || ""}\n`;
     });
@@ -1207,6 +1244,16 @@ function bindUI() {
 
   // Fechar drawer ao clicar fora dele
   document.addEventListener("click", (e) => {
+    // Fechar dropdown de documentos ao clicar fora
+    const docsMenu = document.getElementById("menuDocsDropdown");
+    if (docsMenu && docsMenu.classList.contains("show")) {
+      if (!e.target.closest(".dropdown-docs-container")) {
+        docsMenu.classList.remove("show");
+        const arrow = document.getElementById("arrowDocsDropdown");
+        if (arrow) arrow.style.transform = "rotate(0deg)";
+      }
+    }
+
     const drawer = document.getElementById("drawer");
     if (drawer && !drawer.classList.contains("hidden")) {
       if (!drawer.contains(e.target)) {

@@ -24,7 +24,7 @@ body {
   border-bottom: 1px solid #e5e7eb;
   flex-shrink: 0;
   margin-top: 60px;
-  /* Espaço para navbar fixa */
+  /* EspaÃ§o para navbar fixa */
 }
 
 /* Navbar fixa */
@@ -132,7 +132,7 @@ header {
   background-color: #fecaca;
 }
 
-/* Tabela Scrollável */
+/* Tabela ScrollÃ¡vel */
 .orc-card {
   display: flex;
   flex-direction: column;
@@ -181,19 +181,19 @@ header {
 }
 
 .orc-table th.sortable::after {
-  content: " ↕";
-  /* ícone neutro */
+  content: " â";
+  /* Ã­cone neutro */
   opacity: 0.3;
   margin-left: 5px;
 }
 
 .orc-table th.sortable.asc::after {
-  content: " ↑";
+  content: " â";
   opacity: 1;
 }
 
 .orc-table th.sortable.desc::after {
-  content: " ↓";
+  content: " â";
   opacity: 1;
 }
 
@@ -415,6 +415,8 @@ header {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 /* Responsividade do Drawer e Mobile Layout */
@@ -536,14 +538,14 @@ header {
 
   .mobile-card-list {
     overflow-y: visible !important;
-    padding-bottom: 80px; /* espaço para não ficar atrás da paginação */
+    padding-bottom: 80px; /* espaÃ§o para nÃ£o ficar atrÃ¡s da paginaÃ§Ã£o */
   }
 
   .drawer {
     width: 100vw;
   }
   
-  /* Paginação fixada no rodapé da tela */
+  /* PaginaÃ§Ã£o fixada no rodapÃ© da tela */
   .pagination {
     padding: 1rem;
     position: fixed;
@@ -560,10 +562,55 @@ header {
   }
 }
 
- / *   Q u e b r a   d e   l i n h a   p a r a   c � d i g o   d o   c l i e n t e   l o n g o   * / 
+ / *   Q u e b r a   d e   l i n h a   p a r a   c ó d i g o   d o   c l i e n t e   l o n g o   * / 
  . c o l - c o d i g o   { 
      m a x - w i d t h :   1 4 0 p x ; 
      w h i t e - s p a c e :   n o r m a l ; 
-     w o r d - b r e a k :   b r e a k - w o r d ;   / *   F o r � a   q u e b r a   d e   p a l a v r a s   m u i t o   l o n g a s   * / 
- }  
+     w o r d - b r e a k :   b r e a k - w o r d ;   / *   F o r ç a   q u e b r a   d e   p a l a v r a s   m u i t o   l o n g a s   * / 
+ } 
  
+ 
+/* Dropdown de Documentos / Relatorios no Drawer */
+.dropdown-docs-container {
+  position: relative;
+  display: inline-block;
+}
+
+.dropdown-docs-menu {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  min-width: 260px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.dropdown-docs-menu.show {
+  display: block;
+}
+
+.dropdown-doc-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  color: #1e293b;
+  text-decoration: none;
+  font-size: 0.85rem;
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 0.15s ease;
+}
+
+.dropdown-doc-item:last-child {
+  border-bottom: none;
+}
+
+.dropdown-doc-item:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}

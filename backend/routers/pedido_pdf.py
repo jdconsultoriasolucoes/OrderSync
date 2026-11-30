@@ -3,7 +3,7 @@ from fastapi.responses import StreamingResponse
 from database import SessionLocal
 from models.pedido_pdf import PedidoPdf
 from services.pedido_pdf_data import carregar_pedido_pdf
-from services.pdf_service import gerar_pdf_pedido
+from services.pdf_service import gerar_pdf_pedido, gerar_pdf_orcamento_2
 import os
 import io
 router = APIRouter(prefix="/api/pedido", tags=["Pedido PDF"])
@@ -88,6 +88,33 @@ def visualizar_pedido_pdf_cliente(pedido_id: int):
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="Orcamento_Preview_{pedido_id}.pdf"',
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        },
+    )
+
+
+@router.get("/{pedido_id}/pdf_orcamento_2")
+def visualizar_pedido_pdf_orcamento_2(pedido_id: int):
+    """
+    Visualiza o relatório "PDF Orçamento 2", duplicado do PDF Confirmação,
+    porém sem a coluna de comissão e com ordenação por código do produto.
+    """
+    with SessionLocal() as db:
+        try:
+            pedido_pdf = carregar_pedido_pdf(db, pedido_id)
+            pdf_bytes = gerar_pdf_orcamento_2(pedido_pdf)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Pedido não encontrado")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Erro ao gerar PDF: {e}")
+
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="PDF_Orcamento_2_{pedido_id}.pdf"',
             "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
             "Pragma": "no-cache",
             "Expires": "0"

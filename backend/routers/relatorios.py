@@ -972,16 +972,26 @@ def get_validacao_pedidos_2(
         LEFT JOIN public.t_cadastro_cliente_v2 c ON c.cadastro_codigo_da_empresa::text = p.codigo_cliente
         LEFT JOIN public.t_cadastro_produto_v2 pr ON pr.codigo_supra = i.codigo
         LEFT JOIN (
-            SELECT cp.numero_pedido, cr.numero_carga::text AS numero_carga, cr.data_carregamento AS data_carga
+            SELECT 
+                cp.numero_pedido, 
+                cr.id AS id_carga,
+                COALESCE(NULLIF(cr.numero_carga, ''), NULLIF(cr.nome_carga, ''), cr.id::text) AS numero_carga,
+                cr.nome_carga::text AS nome_carga,
+                cr.data_carregamento AS data_carga
             FROM public.tb_cargas_pedidos cp
             JOIN public.tb_cargas cr ON cr.id = cp.id_carga
         ) cg ON cg.numero_pedido::text = p.id_pedido::text
         LEFT JOIN (
-            SELECT rp.numero_pedido, r.numero_retirada::text AS numero_retirada, r.data_retirada AS data_carga
+            SELECT 
+                rp.numero_pedido, 
+                r.id AS id_retirada,
+                COALESCE(NULLIF(r.numero_retirada, ''), NULLIF(r.nome_retirada, ''), r.id::text) AS numero_retirada,
+                r.nome_retirada::text AS nome_retirada,
+                r.data_retirada AS data_carga
             FROM public.tb_retiradas_pedidos rp
             JOIN public.tb_retiradas r ON r.id = rp.id_retirada
         ) rg ON rg.numero_pedido::text = p.id_pedido::text
-        WHERE i.quantidade > 0 AND UPPER(p.status) NOT LIKE '%CANCEL%' AND p.status IN ('FATURADO_SUPRA', 'Faturado Supra')
+        WHERE i.quantidade > 0 AND UPPER(p.status) NOT LIKE '%CANCEL%'
     """
     
     params = {}
@@ -1013,7 +1023,14 @@ def get_validacao_pedidos_2(
         params["numero_pedido"] = f"%{numero_pedido.strip()}%"
 
     if numero_carga:
-        query_str += " AND (cg.numero_carga ILIKE :numero_carga OR rg.numero_retirada ILIKE :numero_carga)"
+        query_str += """ AND (
+            cg.numero_carga ILIKE :numero_carga 
+            OR cg.nome_carga ILIKE :numero_carga 
+            OR CAST(cg.id_carga AS TEXT) ILIKE :numero_carga
+            OR rg.numero_retirada ILIKE :numero_carga 
+            OR rg.nome_retirada ILIKE :numero_carga 
+            OR CAST(rg.id_retirada AS TEXT) ILIKE :numero_carga
+        )"""
         params["numero_carga"] = f"%{numero_carga.strip()}%"
 
     if data_carga_inicio:
@@ -1024,7 +1041,7 @@ def get_validacao_pedidos_2(
         query_str += " AND COALESCE(cg.data_carga, rg.data_carga)::date <= CAST(:data_carga_fim AS DATE)"
         params["data_carga_fim"] = data_carga_fim
             
-    query_str += " GROUP BY p.id_pedido ORDER BY MAX(p.nota_fiscal) ASC NULLS LAST"
+    query_str += " GROUP BY p.id_pedido ORDER BY MAX(COALESCE(cg.numero_carga, rg.numero_retirada)) ASC NULLS LAST, p.id_pedido DESC"
     
     rows = db.execute(text(query_str), params).mappings().all()
     

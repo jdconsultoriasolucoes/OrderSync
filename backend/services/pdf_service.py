@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 import os
 import io
+from typing import Optional, List, Dict, Any
 
 from services.pedido_pdf_data import carregar_pedido_pdf
 from models.pedido_pdf import PedidoPdf
@@ -45,7 +46,13 @@ def _br_number(value, decimals=2, suffix=""):
     return s + suffix
 
 
-def _desenhar_pdf(pedido: PedidoPdf, buffer: io.BytesIO, sem_validade: bool = False) -> None:
+def _desenhar_pdf(
+    pedido: PedidoPdf, 
+    buffer: io.BytesIO, 
+    sem_validade: bool = False, 
+    exibir_comissao: bool = True,
+    titulo_header: Optional[str] = None
+) -> None:
     """
     Desenha o PDF do pedido no arquivo `path`, usando layout corporativo.
     """
@@ -122,7 +129,7 @@ def _desenhar_pdf(pedido: PedidoPdf, buffer: io.BytesIO, sem_validade: bool = Fa
     c.setFillColor(HEADER_TEXT)
     c.setFont("Helvetica-Bold", 12)
     
-    base_text = "DIGITAÇÃO DO ORÇAMENTO "
+    base_text = titulo_header if titulo_header else "DIGITAÇÃO DO ORÇAMENTO "
     c.drawString(
         margin_x + 0.3 * cm,
         faixa_y - faixa_h + 0.62 * cm,
@@ -305,39 +312,64 @@ def _desenhar_pdf(pedido: PedidoPdf, buffer: io.BytesIO, sem_validade: bool = Fa
     # =======================
     # TABELA DE ITENS (multi-página)
     # =======================
-    header = [
-        "#",
-        "Fornecedor",
-        "Codigo",
-        "Produto",
-        "Embal",
-        "Qtd",
-        "Cond. Pgto",
-        "Comissão",
-        "Valor Retira",
-        "Vl. Frete",
-        "Valor Entrega",
-    ]
+    if exibir_comissao:
+        header = [
+            "#",
+            "Fornecedor",
+            "Codigo",
+            "Produto",
+            "Embal",
+            "Qtd",
+            "Cond. Pgto",
+            "Comissão",
+            "Valor Retira",
+            "Vl. Frete",
+            "Valor Entrega",
+        ]
+        base_widths_cm = [
+            0.8,  # Item (#)
+            2.5,  # Fornecedor
+            1.7,  # Código
+            6.5,  # Produto
+            1.5,  # Embalagem
+            1.5,  # Qtd
+            5.5,  # Cond. Pgto
+            2.0,  # Comissão
+            2.2,  # Valor Retira
+            1.8,  # Vl. Frete
+            2.2,  # Valor Entrega
+        ]
+    else:
+        header = [
+            "#",
+            "Fornecedor",
+            "Codigo",
+            "Produto",
+            "Embal",
+            "Qtd",
+            "Cond. Pgto",
+            "Valor Retira",
+            "Vl. Frete",
+            "Valor Entrega",
+        ]
+        base_widths_cm = [
+            0.8,  # Item (#)
+            2.7,  # Fornecedor
+            1.8,  # Código
+            7.5,  # Produto
+            1.6,  # Embalagem
+            1.6,  # Qtd
+            6.0,  # Cond. Pgto
+            2.4,  # Valor Retira
+            1.9,  # Vl. Frete
+            2.4,  # Valor Entrega
+        ]
 
-    itens_ordenados = sorted(
-        pedido.itens,
-        key=lambda it: float(getattr(it, "quantidade", 0) or 0),
-        reverse=True,
-    )
+    def _sort_codigo_key(it):
+        cod = str(getattr(it, "codigo", "") or "").strip()
+        return (0, int(cod)) if cod.isdigit() else (1, cod)
 
-    base_widths_cm = [
-        0.8,  # Item (#)
-        2.5,  # Fornecedor
-        1.7,  # Código
-        6.5,  # Produto
-        1.5,  # Embalagem
-        1.5,  # Qtd
-        5.5,  # Cond. Pgto
-        2.0,  # Comissão
-        2.2,  # Valor Retira
-        1.8,  # Vl. Frete
-        2.2,  # Valor Entrega
-    ]
+    itens_ordenados = sorted(pedido.itens, key=_sort_codigo_key)
 
     total_base = sum(base_widths_cm)
     scale = (available_width / cm) / total_base
@@ -353,22 +385,36 @@ def _desenhar_pdf(pedido: PedidoPdf, buffer: io.BytesIO, sem_validade: bool = Fa
         p_produto = Paragraph(it.produto or "", style_normal)
         p_condicao = Paragraph(it.condicao_pagamento or "", style_normal)
         
-        all_rows.append([
-            str(idx),
-            p_fornecedor,
-            it.codigo,
-            p_produto,
-            it.embalagem or "",
-            f"{it.quantidade:g}",
-            p_condicao,
-            it.tabela_comissao or "",
-            "R$ " + _br_number(float(it.valor_retira or 0)),
-            "R$ " + _br_number(float(it.valor_frete_unitario or 0)),
-            "R$ " + _br_number(float(it.valor_entrega or 0)),
-        ])
+        if exibir_comissao:
+            all_rows.append([
+                str(idx),
+                p_fornecedor,
+                it.codigo,
+                p_produto,
+                it.embalagem or "",
+                f"{it.quantidade:g}",
+                p_condicao,
+                it.tabela_comissao or "",
+                "R$ " + _br_number(float(it.valor_retira or 0)),
+                "R$ " + _br_number(float(it.valor_frete_unitario or 0)),
+                "R$ " + _br_number(float(it.valor_entrega or 0)),
+            ])
+        else:
+            all_rows.append([
+                str(idx),
+                p_fornecedor,
+                it.codigo,
+                p_produto,
+                it.embalagem or "",
+                f"{it.quantidade:g}",
+                p_condicao,
+                "R$ " + _br_number(float(it.valor_retira or 0)),
+                "R$ " + _br_number(float(it.valor_frete_unitario or 0)),
+                "R$ " + _br_number(float(it.valor_entrega or 0)),
+            ])
 
-    itens_table_style = TableStyle(
-        [
+    if exibir_comissao:
+        table_style_commands = [
             ("BACKGROUND", (0, 0), (-1, 0), TABLE_HEADER_BG),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
@@ -378,12 +424,33 @@ def _desenhar_pdf(pedido: PedidoPdf, buffer: io.BytesIO, sem_validade: bool = Fa
             ("BOX", (0, 0), (-1, -1), 0.5, colors.black),
             ("FONTSIZE", (0, 1), (-1, -1), 8),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("ALIGN", (4, 1), (4, -1), "CENTER"),   # Qtd
-            ("ALIGN", (7, 1), (8, -1), "RIGHT"),    # valores
             ("ALIGN", (0, 1), (0, -1), "CENTER"),   # (#) Item
             ("ALIGN", (1, 1), (1, -1), "CENTER"),   # Fornecedor
+            ("ALIGN", (2, 1), (2, -1), "CENTER"),   # Código
+            ("ALIGN", (4, 1), (4, -1), "CENTER"),   # Embalagem
+            ("ALIGN", (5, 1), (5, -1), "CENTER"),   # Qtd
+            ("ALIGN", (7, 1), (7, -1), "CENTER"),   # Comissão
+            ("ALIGN", (8, 1), (10, -1), "RIGHT"),   # Valores Retira/Frete/Entrega
         ]
-    )
+    else:
+        table_style_commands = [
+            ("BACKGROUND", (0, 0), (-1, 0), TABLE_HEADER_BG),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, 0), 9),
+            ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.black),
+            ("FONTSIZE", (0, 1), (-1, -1), 8),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN", (0, 1), (0, -1), "CENTER"),   # (#) Item
+            ("ALIGN", (1, 1), (1, -1), "CENTER"),   # Fornecedor
+            ("ALIGN", (2, 1), (2, -1), "CENTER"),   # Código
+            ("ALIGN", (4, 1), (4, -1), "CENTER"),   # Embalagem
+            ("ALIGN", (5, 1), (5, -1), "CENTER"),   # Qtd
+            ("ALIGN", (7, 1), (9, -1), "RIGHT"),    # Valores Retira/Frete/Entrega
+        ]
+    itens_table_style = TableStyle(table_style_commands)
 
     itens_x = margin_x
     current_y = y
@@ -541,6 +608,23 @@ def gerar_pdf_pedido(*args, destino_dir: str = "/tmp", sem_validade: bool = Fals
         _desenhar_pdf(pedido, buffer, sem_validade=False)
         buffer.seek(0)
         return buffer.read()
+
+
+def gerar_pdf_orcamento_2(pedido: PedidoPdf) -> bytes:
+    """
+    Gera o PDF de Orçamento 2 (baseado no PDF de Confirmação, porém sem a coluna de comissão
+    e ordenado por código do produto).
+    """
+    buffer = io.BytesIO()
+    _desenhar_pdf(
+        pedido, 
+        buffer, 
+        sem_validade=False, 
+        exibir_comissao=False, 
+        titulo_header="DIGITAÇÃO DO ORÇAMENTO 2 "
+    )
+    buffer.seek(0)
+    return buffer.read()
 
 
 def gerar_pdf_lista_preco(pedido: PedidoPdf, modo_frete: str = "ambos") -> bytes:

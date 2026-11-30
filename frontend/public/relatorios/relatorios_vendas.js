@@ -235,7 +235,6 @@ function alternarRelatorioUI() {
                 const showIds = [
                     "campo-filtro-filial", 
                     "campo-filtro-categoria", 
-                    "campo-filtro-faturamento", 
                     "campo-filtro-tipo-entrega",
                     "campo-filtro-validacao2-pedido",
                     "campo-filtro-validacao2-carga",
@@ -338,7 +337,6 @@ function alternarRelatorioUI() {
                 <th data-sort="numero_pedido" class="col-id">Nº Pedido</th>
                 <th data-sort="numero_carga" class="col-carga">Nº Carga</th>
                 <th data-sort="data_carga" class="col-date">Data Carga</th>
-                <th data-sort="data_faturamento" class="col-date">Data Faturamento</th>
                 <th data-sort="codigo_cliente" class="col-codigo">Código Cliente</th>
                 <th data-sort="cliente" class="col-cliente">Cliente</th>
                 <th data-sort="pedido_supra" class="col-pedido-supra">Pedido Supra</th>
@@ -349,7 +347,7 @@ function alternarRelatorioUI() {
                 <th data-sort="diferenca_valores" class="tar col-money">Diferença</th>
             </tr>
             <tr style="background-color: #f1f5f9; font-weight: bold; position: sticky; top: 38px; z-index: 14; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
-                <td colspan="9" style="text-align: left; padding: 10px 16px; font-weight: bold; border-bottom: 2px solid var(--os-border);">Total Acumulado</td>
+                <td colspan="8" style="text-align: left; padding: 10px 16px; font-weight: bold; border-bottom: 2px solid var(--os-border);">Total Acumulado</td>
                 <td class="tar col-peso" id="total-peso" style="font-weight: bold; border-bottom: 2px solid var(--os-border);">0 kg</td>
                 <td class="tar col-money" id="total-valor-nf" style="font-weight: bold; border-bottom: 2px solid var(--os-border);">R$ 0,00</td>
                 <td class="tar col-money" id="total-valor-pedido" style="font-weight: bold; border-bottom: 2px solid var(--os-border);">R$ 0,00</td>
@@ -701,8 +699,6 @@ async function buscarDadosRelatorio() {
         if (selG3Status && selG3Status.value) queryParams.append("status_cadastro", selG3Status.value);
         if (selG3TipoEntrega && selG3TipoEntrega.value) queryParams.append("tipo_entrega", selG3TipoEntrega.value);
     } else if (activeReport === "validacao2") {
-        if (inFaturamentoInicio.value) queryParams.append("faturamento_inicio", inFaturamentoInicio.value);
-        if (inFaturamentoFim.value) queryParams.append("faturamento_fim", inFaturamentoFim.value);
         if (selFilial && selFilial.value) queryParams.append("filiais", selFilial.value);
         if (selCategoria && selCategoria.value) queryParams.append("categoria", selCategoria.value);
         if (selTipoEntrega && selTipoEntrega.value) queryParams.append("tipo_entrega", selTipoEntrega.value);
@@ -918,7 +914,6 @@ function renderizarTabela() {
                     <td class="col-id"><strong>${item.numero_pedido || "-"}</strong></td>
                     <td class="col-carga">${item.numero_carga || "-"}</td>
                     <td class="col-date">${fmtData(item.data_carga)}</td>
-                    <td class="col-date">${fmtData(item.data_faturamento)}</td>
                     <td class="col-codigo">${item.codigo_cliente || "-"}</td>
                     <td class="col-cliente">${limparNomeCliente(item.cliente)}</td>
                     <td class="col-pedido-supra"><strong>${item.pedido_supra || "-"}</strong></td>
@@ -1227,7 +1222,7 @@ function exportarExcel() {
         aoa.push(["TOTAL ACUMULADO", "", "", "", "", "", Math.round(totalPeso), totalValorNf, totalValorPedido, totalDiferenca]);
 
     } else if (activeReport === "validacao2") {
-        aoa.push(["#", "Nº Pedido", "Nº Carga", "Data Carga", "Data Faturamento", "Código Cliente", "Cliente", "Pedido Supra", "Nota Fiscal", "Peso Líquido (kg)", "Valor NF", "Valor Pedido", "Diferença"]);
+        aoa.push(["#", "Nº Pedido", "Nº Carga", "Data Carga", "Código Cliente", "Cliente", "Pedido Supra", "Nota Fiscal", "Peso Líquido (kg)", "Valor NF", "Valor Pedido", "Diferença"]);
         filename = "relatorio_por_carga";
 
         listagemVendas.forEach((item, index) => {
@@ -1246,7 +1241,6 @@ function exportarExcel() {
                 item.numero_pedido || "-", 
                 item.numero_carga || "-", 
                 fmtData(item.data_carga), 
-                fmtData(item.data_faturamento), 
                 item.codigo_cliente || "-", 
                 limparNomeCliente(item.cliente), 
                 item.pedido_supra || "-", 
@@ -1258,7 +1252,7 @@ function exportarExcel() {
             ]);
         });
 
-        aoa.push(["TOTAL ACUMULADO", "", "", "", "", "", "", "", "", Math.round(totalPeso), totalValorNf, totalValorPedido, totalDiferenca]);
+        aoa.push(["TOTAL ACUMULADO", "", "", "", "", "", "", "", Math.round(totalPeso), totalValorNf, totalValorPedido, totalDiferenca]);
 
     } else if (activeReport === "gerencial") {
         aoa.push(["#", "CNPJ/CPF", "Nome Cliente", "Município", "Vendedor", "Data Última Compra", "Observação"]);

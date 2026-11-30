@@ -423,7 +423,6 @@ def listar_pedidos(
           a.link_status,
           (a.link_enviado_em IS NOT NULL)           AS link_enviado,
           COALESCE(
-            NULLIF(a.peso_total_kg, 0),
             (
               SELECT SUM(i.quantidade * COALESCE(prod.peso, 0))
               FROM public.tb_pedidos_itens i
@@ -434,6 +433,7 @@ def listar_pedidos(
               ) prod ON prod.codigo_supra = i.codigo
               WHERE i.id_pedido = a.id_pedido
             ),
+            a.peso_total_kg,
             0
           )                                         AS peso_total,
           c.entrega_municipio                       AS municipio,
