@@ -181,20 +181,23 @@ header {
 }
 
 .orc-table th.sortable::after {
-  content: " â";
-  /* Ã­cone neutro */
-  opacity: 0.3;
-  margin-left: 5px;
+  content: " \2195";
+  opacity: 0.35;
+  margin-left: 6px;
+  font-size: 0.85em;
+  display: inline-block;
 }
 
 .orc-table th.sortable.asc::after {
-  content: " â";
+  content: " \2191";
   opacity: 1;
+  color: var(--os-primary, #2563eb);
 }
 
 .orc-table th.sortable.desc::after {
-  content: " â";
+  content: " \2193";
   opacity: 1;
+  color: var(--os-primary, #2563eb);
 }
 
 .orc-table td {
@@ -417,6 +420,9 @@ header {
   justify-content: flex-end;
   flex-wrap: wrap;
   align-items: center;
+  position: relative;
+  overflow: visible !important;
+  z-index: 50;
 }
 
 /* Responsividade do Drawer e Mobile Layout */
@@ -562,15 +568,15 @@ header {
   }
 }
 
- / *   Q u e b r a   d e   l i n h a   p a r a   c ó d i g o   d o   c l i e n t e   l o n g o   * / 
- . c o l - c o d i g o   { 
-     m a x - w i d t h :   1 4 0 p x ; 
-     w h i t e - s p a c e :   n o r m a l ; 
-     w o r d - b r e a k :   b r e a k - w o r d ;   / *   F o r ç a   q u e b r a   d e   p a l a v r a s   m u i t o   l o n g a s   * / 
- } 
- 
- 
-/* Dropdown de Documentos / Relatorios no Drawer */
+/* Quebra de linha para código do cliente longo */
+.col-codigo {
+  max-width: 140px;
+  white-space: normal;
+  word-break: break-word; /* Força quebra de palavras muito longas */
+}
+
+
+/* Dropdown de Documentos / Relatórios no Drawer */
 .dropdown-docs-container {
   position: relative;
   display: inline-block;
@@ -581,29 +587,30 @@ header {
   position: absolute;
   bottom: calc(100% + 8px);
   right: 0;
-  min-width: 260px;
+  min-width: 270px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-  z-index: 1000;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  z-index: 99999;
   overflow: hidden;
 }
 
 .dropdown-docs-menu.show {
-  display: block;
+  display: block !important;
 }
 
 .dropdown-doc-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 10px 14px;
   color: #1e293b;
   text-decoration: none;
   font-size: 0.85rem;
   border-bottom: 1px solid #f1f5f9;
   transition: background-color 0.15s ease;
+  cursor: pointer;
 }
 
 .dropdown-doc-item:last-child {
@@ -611,6 +618,6 @@ header {
 }
 
 .dropdown-doc-item:hover {
-  background-color: #f1f5f9;
-  color: #0f172a;
+  background-color: #f8fafc;
+  color: #0284c7;
 }

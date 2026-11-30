@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="../design-system.css" />
 
   <!-- Page-specific -->
-  <link rel="stylesheet" href="pedido.css" />
+  <link rel="stylesheet" href="pedido.css?v=20261129_02" />
 
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -129,10 +129,11 @@
         </ul>
         <div class="os-sidebar-section">Sistema</div>
         <ul>
-            <li><a href="/config_email/config_email.html">
+            
+            <li><a href="/configuracoes.html">
                     <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                    </svg> Configuração E-mail
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg> Configurações
                 </a></li>
             <li><a href="/profile/profile.html">
                     <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -140,12 +141,7 @@
                         <circle cx="12" cy="7" r="4" />
                     </svg> Profile
                 </a></li>
-            <li><a href="/usuarios.html">
-                    <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                    </svg> Usuários
-                </a></li>
+            
             <li><a href="#" onclick="window.Auth.openChangePasswordModal()">
                     <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -197,6 +193,14 @@
             <input type="date" id="fTo">
           </div>
           <div>
+            <label>Faturamento Início:</label>
+            <input type="date" id="fFaturamentoFrom">
+          </div>
+          <div>
+            <label>Faturamento Fim:</label>
+            <input type="date" id="fFaturamentoTo">
+          </div>
+          <div>
             <label for="fPeriodoRapido">Período:</label>
             <select id="fPeriodoRapido">
               <option value="custom">Personalizado</option>
@@ -210,10 +214,6 @@
           <div>
             <label>Status:</label>
             <select id="fStatus" class="form-select form-select-sm"></select>
-          </div>
-          <div>
-            <label>Tabela:</label>
-            <input type="text" id="fTabela" placeholder="Nome da tabela">
           </div>
           <div>
             <label>Cliente:</label>
@@ -251,13 +251,13 @@
             <th data-sort="data_faturamento" class="sortable">Data Faturamento</th>
             <th data-sort="numero_pedido" class="sortable">Num. Pedido</th>
             <th data-sort="pedido_supra" class="sortable">Ped. Supra</th>
+            <th data-sort="nota_fiscal" class="sortable">Danfe</th>
             <th data-sort="codigo_cliente" class="sortable col-codigo">Cód. Cliente</th>
             <th data-sort="cliente_nome" class="sortable">Cliente</th>
             <th data-sort="modalidade" class="sortable">Entrega/Retirada</th>
             <th data-sort="peso_total" class="sortable tar">Peso Líq. Total (kg)</th>
             <th data-sort="valor_total" class="sortable tar">Valor</th>
             <th data-sort="status_codigo" class="sortable">Status</th>
-            <th data-sort="tabela_preco_nome" class="sortable">Tabela</th>
             <th data-sort="fornecedor" class="sortable">Fornecedor</th>
             <th data-sort="numero_carga" class="sortable">Nº Carga</th>
             <th class="tar">Ações</th>
@@ -291,7 +291,7 @@
     <div id="drawerActions" class="drawer-actions"></div>
   </aside>
 
-  <script src="pedido.js"></script>
+  <script src="pedido.js?v=20261129_02"></script>
   <script>
     const btnToggleFilters = document.getElementById('btnToggleFilters');
     const filtersArea = document.getElementById('filtersArea');

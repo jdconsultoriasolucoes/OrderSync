@@ -787,18 +787,23 @@ async function openResumo(id) {
     // 1. Dropdown Unificado de Relatórios / PDFs
     const dropdownContainer = document.createElement("div");
     dropdownContainer.className = "dropdown-docs-container";
+    dropdownContainer.style.position = "relative";
+    dropdownContainer.style.display = "inline-block";
 
     const btnDropdown = document.createElement("button");
     btnDropdown.type = "button";
     btnDropdown.className = "btn btn-outline";
+    btnDropdown.id = "btnDocsDropdown";
     btnDropdown.style.display = "inline-flex";
     btnDropdown.style.alignItems = "center";
     btnDropdown.style.gap = "8px";
-    btnDropdown.innerHTML = `<span>📄 Emitir Documento</span> <span style="font-size: 9px; transition: transform 0.2s;" id="arrowDocsDropdown">▼</span>`;
+    btnDropdown.style.cursor = "pointer";
+    btnDropdown.innerHTML = `<span style="pointer-events: none;">📄 Emitir Documento</span> <span style="font-size: 9px; transition: transform 0.2s; pointer-events: none;" id="arrowDocsDropdown">▼</span>`;
 
     const dropdownMenu = document.createElement("div");
     dropdownMenu.className = "dropdown-docs-menu";
     dropdownMenu.id = "menuDocsDropdown";
+    dropdownMenu.style.display = "none";
     dropdownMenu.innerHTML = `
       <a href="${API.pdf(id)}" target="_blank" class="dropdown-doc-item">
         <span style="font-size: 1.15rem;">🏢</span>
@@ -824,12 +829,29 @@ async function openResumo(id) {
     `;
 
     btnDropdown.addEventListener("click", (e) => {
+      e.preventDefault();
       e.stopPropagation();
-      dropdownMenu.classList.toggle("show");
-      const arrow = document.getElementById("arrowDocsDropdown");
-      if (arrow) {
-        arrow.style.transform = dropdownMenu.classList.contains("show") ? "rotate(180deg)" : "rotate(0deg)";
+      const isOpen = dropdownMenu.classList.contains("show") || dropdownMenu.style.display === "block";
+      if (isOpen) {
+        dropdownMenu.classList.remove("show");
+        dropdownMenu.style.display = "none";
+        const arrow = document.getElementById("arrowDocsDropdown");
+        if (arrow) arrow.style.transform = "rotate(0deg)";
+      } else {
+        dropdownMenu.classList.add("show");
+        dropdownMenu.style.display = "block";
+        const arrow = document.getElementById("arrowDocsDropdown");
+        if (arrow) arrow.style.transform = "rotate(180deg)";
       }
+    });
+
+    dropdownMenu.querySelectorAll(".dropdown-doc-item").forEach(item => {
+      item.addEventListener("click", () => {
+        dropdownMenu.classList.remove("show");
+        dropdownMenu.style.display = "none";
+        const arrow = document.getElementById("arrowDocsDropdown");
+        if (arrow) arrow.style.transform = "rotate(0deg)";
+      });
     });
 
     dropdownContainer.appendChild(btnDropdown);
@@ -1246,9 +1268,10 @@ function bindUI() {
   document.addEventListener("click", (e) => {
     // Fechar dropdown de documentos ao clicar fora
     const docsMenu = document.getElementById("menuDocsDropdown");
-    if (docsMenu && docsMenu.classList.contains("show")) {
+    if (docsMenu && (docsMenu.classList.contains("show") || docsMenu.style.display === "block")) {
       if (!e.target.closest(".dropdown-docs-container")) {
         docsMenu.classList.remove("show");
+        docsMenu.style.display = "none";
         const arrow = document.getElementById("arrowDocsDropdown");
         if (arrow) arrow.style.transform = "rotate(0deg)";
       }
