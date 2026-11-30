@@ -148,19 +148,19 @@ def _desenhar_pdf(
 
     # Data / Validade (Bloco direito do header)
     c.setFont("Helvetica", 10)
-    c.drawRightString(width - margin_x, faixa_y - faixa_h + 0.5 * cm, f"Data do Pedido: {pedido.data_pedido.strftime('%d/%m/%Y')}")
+    c.drawRightString(width - margin_x - 0.3 * cm, faixa_y - faixa_h + 0.5 * cm, f"Data do Pedido: {pedido.data_pedido.strftime('%d/%m/%Y')}")
     
     if sem_validade:
         validade_str = "Consulte o vendedor"
         if pedido.validade_tabela:
              validade_str = pedido.validade_tabela
         
-        c.drawRightString(width - margin_x, faixa_y - faixa_h + 0.1 * cm, f"Validade da Proposta: {validade_str}")
+        c.drawRightString(width - margin_x - 0.3 * cm, faixa_y - faixa_h + 0.1 * cm, f"Validade da Proposta: {validade_str}")
     else:
         if pedido.validade_tabela:
-            c.drawRightString(width - margin_x, faixa_y - faixa_h + 0.1 * cm, f"Proposta válida até: {pedido.validade_tabela}")
+            c.drawRightString(width - margin_x - 0.3 * cm, faixa_y - faixa_h + 0.1 * cm, f"Proposta válida até: {pedido.validade_tabela}")
         else:
-            c.drawRightString(width - margin_x, faixa_y - faixa_h + 0.1 * cm, "Proposta válida até: Não se aplica")
+            c.drawRightString(width - margin_x - 0.3 * cm, faixa_y - faixa_h + 0.1 * cm, "Proposta válida até: Não se aplica")
 
     # Atualiza y para baixo da faixa
     y = faixa_y - faixa_h - 0.5 * cm
@@ -174,11 +174,11 @@ def _desenhar_pdf(
 
     if sem_validade:
         # Layout Cliente: Sem Código do Cliente no Header
-        label_cli_w = 2.0 * cm
-        label_raz_w = 2.3 * cm
+        label_cli_w = 2.5 * cm
+        label_raz_w = 2.8 * cm
         restante    = available_width - (label_cli_w + label_raz_w)
         cli_val_w   = max(restante * 0.55, 6.0 * cm)
-        raz_val_w   = max(restante * 0.45, 5.0 * cm)
+        raz_val_w   = restante - cli_val_w
 
         bloco1_col_widths = [
             label_cli_w, cli_val_w,
@@ -190,12 +190,12 @@ def _desenhar_pdf(
         ]]
     else:
         label_cod_w = 1.4 * cm
-        cod_val_w   = 3.5 * cm 
-        label_cli_w = 2.0 * cm
-        label_raz_w = 2.3 * cm
+        cod_val_w   = 1.8 * cm 
+        label_cli_w = 2.5 * cm
+        label_raz_w = 2.8 * cm
         restante    = available_width - (label_cod_w + cod_val_w + label_cli_w + label_raz_w)
-        cli_val_w   = max(restante * 0.55, 6.0 * cm)
-        raz_val_w   = max(restante * 0.45, 5.0 * cm)
+        cli_val_w   = max(restante * 0.55, 5.5 * cm)
+        raz_val_w   = restante - cli_val_w
 
         bloco1_col_widths = [
             label_cod_w, cod_val_w,
@@ -212,22 +212,27 @@ def _desenhar_pdf(
         ("BACKGROUND", (0, 0), (-1, -1), SUPRA_BG_LIGHT),
         ("TEXTCOLOR", (0, 0), (-1, -1), SUPRA_DARK),
         ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
-        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
     ]
 
     if sem_validade:
         style_cmds.extend([
+            ("FONTNAME", (0, 0), (0, 0), "Helvetica-Bold"),
+            ("FONTNAME", (2, 0), (2, 0), "Helvetica-Bold"),
             ("ALIGN", (0, 0), (0, 0), "RIGHT"),  # "Razão Social:"
             ("ALIGN", (2, 0), (2, 0), "RIGHT"),  # "Nome Fantasia:"
         ])
     else:
         style_cmds.extend([
+            ("FONTNAME", (0, 0), (0, 0), "Helvetica-Bold"),
+            ("FONTNAME", (2, 0), (2, 0), "Helvetica-Bold"),
+            ("FONTNAME", (4, 0), (4, 0), "Helvetica-Bold"),
             ("ALIGN", (0, 0), (0, 0), "RIGHT"),  # "Código:"
             ("ALIGN", (2, 0), (2, 0), "RIGHT"),  # "Razão Social:"
             ("ALIGN", (4, 0), (4, 0), "RIGHT"),  # "Nome Fantasia:"
@@ -268,13 +273,13 @@ def _desenhar_pdf(
         bloco2_data = [["Ped. Supra:", ped_supra_val, "Frete/KG:", frete_kg_str, "Data Retirada/Entrega:", data_entrega_str, "Município:", municipio_str]]
 
     # Proporções ajustadas para não espremer os labels alinhados à direita
-    col0 = 2.1 * cm
-    col1 = 2.0 * cm
-    col2 = 1.8 * cm
-    col3 = 2.0 * cm
-    col4 = 3.6 * cm
-    col5 = 2.0 * cm
-    col6 = 1.8 * cm
+    col0 = 2.2 * cm  # "Ped. Supra:"
+    col1 = 1.7 * cm  # valor
+    col2 = 1.9 * cm  # "Frete/KG:"
+    col3 = 1.8 * cm  # valor
+    col4 = 4.0 * cm  # "Data Retirada/Entrega:"
+    col5 = 2.0 * cm  # valor
+    col6 = 2.0 * cm  # "Município:"
     col7 = available_width - (col0 + col1 + col2 + col3 + col4 + col5 + col6)
 
     bloco2_col_widths = [col0, col1, col2, col3, col4, col5, col6, col7]
@@ -283,9 +288,13 @@ def _desenhar_pdf(
         ("BACKGROUND", (0, 0), (-1, -1), SUPRA_BG_LIGHT),
         ("TEXTCOLOR", (0, 0), (-1, -1), SUPRA_DARK),
         ("FONTNAME", (0, 0), (-1, -1), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ("ALIGN", (0, 0), (0, 0), "RIGHT"),  # "Ped. Supra:" label
         ("ALIGN", (2, 0), (2, 0), "RIGHT"),  # "Frete/KG:" label
         ("ALIGN", (4, 0), (4, 0), "RIGHT"),  # "Data Retirada/Entrega:" label
@@ -316,53 +325,53 @@ def _desenhar_pdf(
         header = [
             "#",
             "Fornecedor",
-            "Codigo",
+            "Código",
             "Produto",
             "Embal",
             "Qtd",
             "Cond. Pgto",
             "Comissão",
-            "Valor Retira",
+            "Valor\nRetira",
             "Vl. Frete",
-            "Valor Entrega",
-        ]
-        base_widths_cm = [
-            0.8,  # Item (#)
-            2.5,  # Fornecedor
-            1.7,  # Código
-            6.5,  # Produto
-            1.5,  # Embalagem
-            1.5,  # Qtd
-            5.5,  # Cond. Pgto
-            2.0,  # Comissão
-            2.2,  # Valor Retira
-            1.8,  # Vl. Frete
-            2.2,  # Valor Entrega
-        ]
-    else:
-        header = [
-            "#",
-            "Fornecedor",
-            "Codigo",
-            "Produto",
-            "Embal",
-            "Qtd",
-            "Cond. Pgto",
-            "Valor Retira",
-            "Vl. Frete",
-            "Valor Entrega",
+            "Valor\nEntrega",
         ]
         base_widths_cm = [
             0.8,  # Item (#)
             2.7,  # Fornecedor
             1.8,  # Código
-            7.5,  # Produto
-            1.6,  # Embalagem
-            1.6,  # Qtd
-            6.0,  # Cond. Pgto
-            2.4,  # Valor Retira
-            1.9,  # Vl. Frete
+            6.2,  # Produto
+            1.5,  # Embalagem
+            1.4,  # Qtd
+            4.6,  # Cond. Pgto
+            2.2,  # Comissão
+            2.3,  # Valor Retira
+            1.8,  # Vl. Frete
             2.4,  # Valor Entrega
+        ]
+    else:
+        header = [
+            "#",
+            "Fornecedor",
+            "Código",
+            "Produto",
+            "Embal",
+            "Qtd",
+            "Cond. Pgto",
+            "Valor\nRetira",
+            "Vl. Frete",
+            "Valor\nEntrega",
+        ]
+        base_widths_cm = [
+            0.8,  # Item (#)
+            2.8,  # Fornecedor
+            1.8,  # Código
+            7.0,  # Produto
+            1.6,  # Embalagem
+            1.5,  # Qtd
+            5.2,  # Cond. Pgto
+            2.5,  # Valor Retira
+            1.9,  # Vl. Frete
+            2.6,  # Valor Entrega
         ]
 
     def _sort_codigo_key(it):
@@ -418,12 +427,16 @@ def _desenhar_pdf(
             ("BACKGROUND", (0, 0), (-1, 0), TABLE_HEADER_BG),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, 0), 9),
+            ("FONTSIZE", (0, 0), (-1, 0), 8),
             ("ALIGN", (0, 0), (-1, 0), "CENTER"),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
             ("BOX", (0, 0), (-1, -1), 0.5, colors.black),
             ("FONTSIZE", (0, 1), (-1, -1), 8),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 2),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ("ALIGN", (0, 1), (0, -1), "CENTER"),   # (#) Item
             ("ALIGN", (1, 1), (1, -1), "CENTER"),   # Fornecedor
             ("ALIGN", (2, 1), (2, -1), "CENTER"),   # Código
@@ -437,12 +450,16 @@ def _desenhar_pdf(
             ("BACKGROUND", (0, 0), (-1, 0), TABLE_HEADER_BG),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, 0), 9),
+            ("FONTSIZE", (0, 0), (-1, 0), 8),
             ("ALIGN", (0, 0), (-1, 0), "CENTER"),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
             ("BOX", (0, 0), (-1, -1), 0.5, colors.black),
             ("FONTSIZE", (0, 1), (-1, -1), 8),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 2),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ("ALIGN", (0, 1), (0, -1), "CENTER"),   # (#) Item
             ("ALIGN", (1, 1), (1, -1), "CENTER"),   # Fornecedor
             ("ALIGN", (2, 1), (2, -1), "CENTER"),   # Código
