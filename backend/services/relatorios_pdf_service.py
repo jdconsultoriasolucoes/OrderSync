@@ -100,28 +100,41 @@ def gerar_pdf_formacao_carga(db, carga_id: int) -> bytes:
             c.entrega_rota_aproximacao as rota_aprox,
             p.fornecedor,
             p.peso_total_kg,
-            COALESCE(pb.peso_bruto_total, p.peso_total_kg) as peso_bruto_total,
+            COALESCE(pb.peso_liquido_total, p.peso_total_kg, 0) as peso_liquido_total,
+            COALESCE(pb.peso_bruto_total, pb.peso_liquido_total, p.peso_total_kg, 0) as peso_bruto_total,
             p.total_pedido as valor_total
         FROM tb_cargas_pedidos cp
         JOIN tb_pedidos p ON cp.numero_pedido = p.id_pedido::text
         LEFT JOIN (
              SELECT 
-                 id_pedido,
-                 SUM(i.quantidade * COALESCE(prod.peso_bruto, prod.peso, 0)) as peso_bruto_total
+                 i.id_pedido,
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), 0)) as peso_liquido_total,
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), 0)) as peso_bruto_total
              FROM tb_pedidos_itens i
              LEFT JOIN (
-                 SELECT codigo_supra, MAX(peso) as peso, MAX(peso_bruto) as peso_bruto 
+                 SELECT codigo_supra, MAX(CAST(peso AS FLOAT)) as peso, MAX(CAST(peso_bruto AS FLOAT)) as peso_bruto 
                  FROM t_cadastro_produto_v2 GROUP BY codigo_supra
              ) prod ON prod.codigo_supra = i.codigo
-             GROUP BY id_pedido
+             GROUP BY i.id_pedido
         ) pb ON pb.id_pedido = p.id_pedido
         LEFT JOIN public.t_cadastro_cliente_v2 c ON c.cadastro_codigo_da_empresa::text = p.codigo_cliente
         WHERE cp.id_carga = :cid
-        ORDER BY cp.ordem_carregamento DESC NULLS LAST, p.id_pedido DESC""")
+        ORDER BY CASE WHEN cp.ordem_carregamento IS NOT NULL AND cp.ordem_carregamento > 0 THEN 0 ELSE 1 END,
+                 cp.ordem_carregamento DESC NULLS LAST,
+                 p.id_pedido DESC""")
     pedidos = db.execute(sql_pedidos, {"cid": carga_id}).mappings().all()
 
+    # Mapeamento da ordem: Carregamento (maior -> menor) e Entrega (menor -> maior)
+    valid_orders_asc = sorted({
+        int(p.ordem_carregamento)
+        for p in pedidos
+        if p.ordem_carregamento is not None and int(p.ordem_carregamento) > 0
+    })
+    valid_orders_desc = list(reversed(valid_orders_asc))
+    entrega_map = {desc_val: asc_val for desc_val, asc_val in zip(valid_orders_desc, valid_orders_asc)}
+
     # 3. Draw PDF
-    total_liq = sum(p.peso_total_kg or 0 for p in pedidos)
+    total_liq = sum(p.peso_liquido_total or 0 for p in pedidos)
     total_bruto = sum(p.peso_bruto_total or 0 for p in pedidos)
 
     buffer = io.BytesIO()
@@ -139,7 +152,7 @@ def gerar_pdf_formacao_carga(db, carga_id: int) -> bytes:
     y -= 0.8*cm
 
     # Table Data
-    # Columns: ORDEM | Nº CARGA | Nº PEDIDO | PESO LÍQ. ACUM | CÓDIGO | CLIENTE | N. FANTASIA | MUNICÍPIO | ROTA G. | ROTA A.
+    # Columns: CARREGAMENTO | ENTREGA | Nº CARGA | Nº PEDIDO | PESO LÍQ. ACUM | CÓDIGO | CLIENTE | N. FANTASIA | MUNICÍPIO | ROTA G. | ROTA A.
     styles = getSampleStyleSheet()
     style_wrapped = copy(styles["Normal"])
     style_wrapped.fontSize = 7
@@ -148,14 +161,31 @@ def gerar_pdf_formacao_carga(db, carga_id: int) -> bytes:
 
     # style_header for wrapping
     style_header = copy(styles["Normal"])
-    style_header.fontSize = 8
-    style_header.leading = 9
+    style_header.fontSize = 7.5
+    style_header.leading = 8.5
     style_header.fontName = 'Helvetica-Bold'
     style_header.textColor = colors.white
     style_header.alignment = 0 # Left
 
-    header_labels = ["ORDEM", "Nº CARGA", "Nº PEDIDO", "PESO LÍQ. ACUM", "CÓDIGO", "CLIENTE", "N. FANTASIA", "MUNICÍPIO", "ROTA G.", "ROTA A."]
-    header_row = [Paragraph(h, style_header) for h in header_labels]
+    style_header_center = copy(style_header)
+    style_header_center.alignment = 1 # Center
+
+    style_header_right = copy(style_header)
+    style_header_right.alignment = 2 # Right
+
+    header_row = [
+        Paragraph("CARREGAMENTO", style_header_center),
+        Paragraph("ENTREGA", style_header_center),
+        Paragraph("Nº CARGA", style_header),
+        Paragraph("Nº PEDIDO", style_header),
+        Paragraph("PESO LÍQ.<br/>ACUM", style_header_right),
+        Paragraph("CÓDIGO", style_header),
+        Paragraph("CLIENTE", style_header),
+        Paragraph("N. FANTASIA", style_header),
+        Paragraph("MUNICÍPIO", style_header),
+        Paragraph("ROTA G.", style_header),
+        Paragraph("ROTA A.", style_header),
+    ]
 
     data = [header_row]
 
@@ -163,13 +193,16 @@ def gerar_pdf_formacao_carga(db, carga_id: int) -> bytes:
         cliente_p = Paragraph(clean_client_name(p.cliente), style_wrapped)
         fantasia_p = Paragraph(str(p.nome_fantasia or ""), style_wrapped)
         cidade_p = Paragraph(str(p.cidade or ""), style_wrapped)
-        ordem_disp = str(p.ordem_carregamento) if p.ordem_carregamento is not None else "-"
+        ordem_num = int(p.ordem_carregamento) if (p.ordem_carregamento is not None and int(p.ordem_carregamento) > 0) else None
+        carreg_disp = str(ordem_num) if ordem_num is not None else "-"
+        entrega_disp = str(entrega_map[ordem_num]) if ordem_num is not None else "-"
 
         data.append([
-            ordem_disp,
+            carreg_disp,
+            entrega_disp,
             str(carga.get('numero_carga') or ""),
             str(p.id_pedido),
-            _br_number(p.peso_total_kg, 0),
+            _br_number(p.peso_liquido_total, 0),
             str(p.codigo_cliente or p.id_pedido),
             cliente_p,
             fantasia_p,
@@ -178,16 +211,18 @@ def gerar_pdf_formacao_carga(db, carga_id: int) -> bytes:
             str(p.rota_aprox or "")[:2]
         ])
 
-    col_widths = [1.3*cm, 1.4*cm, 1.6*cm, 2.1*cm, 1.6*cm, 7.5*cm, 4.7*cm, 4.2*cm, 1.4*cm, 1.4*cm]
+    col_widths = [2.6*cm, 1.7*cm, 1.6*cm, 1.7*cm, 2.3*cm, 1.6*cm, 6.4*cm, 4.1*cm, 3.5*cm, 1.4*cm, 1.4*cm]
 
     table = Table(data, colWidths=col_widths, repeatRows=1)
     style = TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), SUPRA_BAR),
         ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-        ('ALIGN', (0, 0), (0, -1), 'CENTER'), # Ordem
-        ('ALIGN', (3, 0), (3, -1), 'RIGHT'),  # Peso Líq.
+        ('ALIGN', (0, 0), (1, -1), 'CENTER'), # Carregamento e Entrega
+        ('ALIGN', (4, 0), (4, -1), 'RIGHT'),  # Peso Líq. Acum
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 3),
         ('BOTTOMPADDING', (0, 0), (-1, 0), 4),
         ('TOPPADDING', (0, 0), (-1, 0), 4),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
@@ -228,8 +263,8 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
             c.entrega_municipio as cidade,
             p.peso_total_kg,
             p.status,
-            COALESCE(pw.peso_liquido_total, p.peso_total_kg) as peso_liquido_total,
-            COALESCE(pw.peso_bruto_total, pw.peso_liquido_total, p.peso_total_kg) as peso_bruto_total,
+            COALESCE(pw.peso_liquido_total, p.peso_total_kg, 0) as peso_liquido_total,
+            COALESCE(pw.peso_bruto_total, pw.peso_liquido_total, p.peso_total_kg, 0) as peso_bruto_total,
             c.entrega_observacao_motorista as obs_carga,
             cp.retirada_tipo,
             cp.retirada_nome_terceiro,
@@ -241,8 +276,8 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
         LEFT JOIN (
              SELECT 
                  i.id_pedido,
-                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), i.peso_kg, 0)) as peso_liquido_total,
-                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), i.peso_kg, 0)) as peso_bruto_total
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), 0)) as peso_liquido_total,
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), 0)) as peso_bruto_total
              FROM tb_pedidos_itens i
              LEFT JOIN (
                  SELECT codigo_supra, MAX(CAST(peso AS FLOAT)) as peso, MAX(CAST(peso_bruto AS FLOAT)) as peso_bruto 
@@ -252,9 +287,20 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
         ) pw ON pw.id_pedido = p.id_pedido
         LEFT JOIN public.t_cadastro_cliente_v2 c ON c.cadastro_codigo_da_empresa::text = p.codigo_cliente
         WHERE cp.id_carga = :cid
-        ORDER BY cp.ordem_carregamento DESC NULLS LAST, p.id_pedido DESC
+        ORDER BY CASE WHEN cp.ordem_carregamento IS NOT NULL AND cp.ordem_carregamento > 0 THEN 0 ELSE 1 END,
+                 cp.ordem_carregamento DESC NULLS LAST,
+                 p.id_pedido DESC
     """)
     pedidos = db.execute(sql_pedidos, {"cid": carga_id}).mappings().all()
+
+    # Mapeamento da ordem: Carregamento (maior -> menor) e Entrega (menor -> maior)
+    valid_orders_asc = sorted({
+        int(p.ordem_carregamento)
+        for p in pedidos
+        if p.ordem_carregamento is not None and int(p.ordem_carregamento) > 0
+    })
+    valid_orders_desc = list(reversed(valid_orders_asc))
+    entrega_map = {desc_val: asc_val for desc_val, asc_val in zip(valid_orders_desc, valid_orders_asc)}
 
     buffer = io.BytesIO()
     pagesize = landscape(A4)
@@ -379,7 +425,10 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
             cidade_p = Paragraph(str(p.cidade or ""), style_wrapped)
 
             # 6. Peso Líquido
-            peso_liq_txt = Paragraph(_br_number(p.peso_total_kg, 0), style_wrapped)
+            peso_liq_val = getattr(p, 'peso_liquido_total', None)
+            if peso_liq_val is None:
+                peso_liq_val = getattr(p, 'peso_total_kg', 0.0) or 0.0
+            peso_liq_txt = Paragraph(_br_number(peso_liq_val, 0), style_wrapped)
 
             # 7. Veículo / Placa
             ret_resp = "Terceiro" if (p.retirada_tipo or "").upper() == "TERCEIRO" else "Cliente"
@@ -420,17 +469,21 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
             ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
         ])
     else:
-        # Colunas do romaneio de entrega originais
+        # Colunas do romaneio de entrega com Carregamento (maior -> menor) e Entrega (menor -> maior) no lugar de Ordem
+        style_header_center = copy(style_header_left)
+        style_header_center.alignment = 1  # Center
+
         codigo_hdr = Paragraph("CÓDIGO", style_header_left)
-        supra_hdr = Paragraph("PEDIDO SUPRA", style_header_left)
+        supra_hdr = Paragraph("PEDIDO<br/>SUPRA", style_header_left)
         cliente_hdr = Paragraph("CLIENTE", style_header_left)
         fantasia_hdr = Paragraph("N. FANTASIA", style_header_left)
         municipio_hdr = Paragraph("MUNICÍPIO", style_header_left)
-        ordem_hdr = Paragraph("ORDEM", style_header_left)
+        carreg_hdr = Paragraph("CARREGAMENTO", style_header_center)
+        entrega_hdr = Paragraph("ENTREGA", style_header_center)
         peso_liq_hdr = Paragraph("PESO LÍQ.<br/>ACUM", style_header_col)
         obs_hdr = Paragraph("OBSERVAÇÕES", style_header_left)
 
-        data = [[codigo_hdr, supra_hdr, cliente_hdr, fantasia_hdr, municipio_hdr, ordem_hdr, peso_liq_hdr, obs_hdr]]
+        data = [[codigo_hdr, supra_hdr, cliente_hdr, fantasia_hdr, municipio_hdr, carreg_hdr, entrega_hdr, peso_liq_hdr, obs_hdr]]
 
         for p in pedidos:
             cod = str(p.codigo_cliente or "").strip()
@@ -450,24 +503,36 @@ def gerar_pdf_romaneio(db, carga_id: int) -> bytes:
 
             obs_p = Paragraph(obs_text or "---", style_wrapped)
 
+            peso_liq_val = getattr(p, 'peso_liquido_total', None)
+            if peso_liq_val is None:
+                peso_liq_val = getattr(p, 'peso_total_kg', 0.0) or 0.0
+
+            ordem_num = int(p.ordem_carregamento) if (p.ordem_carregamento is not None and int(p.ordem_carregamento) > 0) else None
+            carreg_disp = str(ordem_num) if ordem_num is not None else "-"
+            entrega_disp = str(entrega_map[ordem_num]) if ordem_num is not None else "-"
+
             data.append([
                 codigo_p,
                 supra_p,
                 cliente_p,
                 fantasia_p,
                 cidade_p,
-                str(p.ordem_carregamento or ""),
-                _br_number(p.peso_total_kg, 0),
+                carreg_disp,
+                entrega_disp,
+                _br_number(peso_liq_val, 0),
                 obs_p
             ])
 
-        table = Table(data, colWidths=[2.8*cm, 2.2*cm, 6.5*cm, 4.0*cm, 2.8*cm, 1.1*cm, 2.1*cm, 6.8*cm], repeatRows=1)
+        table = Table(data, colWidths=[2.2*cm, 2.0*cm, 5.5*cm, 3.5*cm, 2.4*cm, 3.3*cm, 2.0*cm, 2.1*cm, 5.3*cm], repeatRows=1)
         style = TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), SUPRA_BAR),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('ALIGN', (6, 0), (6, -1), 'RIGHT'),  # Peso Líq (coluna index 6)
+            ('ALIGN', (5, 0), (6, -1), 'CENTER'), # Carregamento e Entrega
+            ('ALIGN', (7, 0), (7, -1), 'RIGHT'),  # Peso Líq (coluna index 7)
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 3),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 3),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
         ])
     for i in range(1, len(data)):
@@ -629,16 +694,16 @@ def gerar_pdf_relatorio_completo(db, carga_id: int) -> bytes:
             c.cadastro_nome_fantasia as nome_fantasia,
             c.entrega_municipio as cidade,
             p.peso_total_kg,
-            COALESCE(pw.peso_liquido_total, p.peso_total_kg) as peso_liquido_total,
-            COALESCE(pw.peso_bruto_total, pw.peso_liquido_total, p.peso_total_kg) as peso_bruto_total,
+            COALESCE(pw.peso_liquido_total, p.peso_total_kg, 0) as peso_liquido_total,
+            COALESCE(pw.peso_bruto_total, pw.peso_liquido_total, p.peso_total_kg, 0) as peso_bruto_total,
             c.entrega_observacao_motorista as obs_carga
         FROM tb_cargas_pedidos cp
         JOIN tb_pedidos p ON cp.numero_pedido = p.id_pedido::text
         LEFT JOIN (
              SELECT 
                  i.id_pedido,
-                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), i.peso_kg, 0)) as peso_liquido_total,
-                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), i.peso_kg, 0)) as peso_bruto_total
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), 0)) as peso_liquido_total,
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), 0)) as peso_bruto_total
              FROM tb_pedidos_itens i
              LEFT JOIN (
                  SELECT codigo_supra, MAX(CAST(peso AS FLOAT)) as peso, MAX(CAST(peso_bruto AS FLOAT)) as peso_bruto 
@@ -648,7 +713,9 @@ def gerar_pdf_relatorio_completo(db, carga_id: int) -> bytes:
         ) pw ON pw.id_pedido = p.id_pedido
         LEFT JOIN public.t_cadastro_cliente_v2 c ON c.cadastro_codigo_da_empresa::text = p.codigo_cliente
         WHERE cp.id_carga = :cid
-        ORDER BY cp.ordem_carregamento DESC NULLS LAST, p.id_pedido DESC
+        ORDER BY CASE WHEN cp.ordem_carregamento IS NOT NULL AND cp.ordem_carregamento > 0 THEN 0 ELSE 1 END,
+                 cp.ordem_carregamento DESC NULLS LAST,
+                 p.id_pedido DESC
     """)
     pedidos = db.execute(sql_pedidos, {"cid": carga_id}).mappings().all()
 
@@ -751,7 +818,16 @@ def _desenhar_romaneio_logic(c, carga, pedidos, width, height):
     style_wrapped.leading = 9
     style_wrapped.textColor = colors.black
 
-    data = [["CÓDIGO", "PEDIDO SUPRA", "CLIENTE", "N. FANTASIA", "MUNICÍPIO", "ORDEM CARREG.", "PESO LÍQ. ACUM", "OBSERVAÇÃO PEDIDO"]]
+    # Mapeamento da ordem: Carregamento (maior -> menor) e Entrega (menor -> maior)
+    valid_orders_asc = sorted({
+        int(p.ordem_carregamento)
+        for p in pedidos
+        if p.ordem_carregamento is not None and int(p.ordem_carregamento) > 0
+    })
+    valid_orders_desc = list(reversed(valid_orders_asc))
+    entrega_map = {desc_val: asc_val for desc_val, asc_val in zip(valid_orders_desc, valid_orders_asc)}
+
+    data = [["CÓDIGO", "PEDIDO\nSUPRA", "CLIENTE", "N. FANTASIA", "MUNICÍPIO", "CARREGAMENTO", "ENTREGA", "PESO LÍQ.\nACUM", "OBSERVAÇÃO PEDIDO"]]
     for p in pedidos:
         # Normalização do Código do cliente
         cod = str(p.codigo_cliente or "").strip()
@@ -768,7 +844,13 @@ def _desenhar_romaneio_logic(c, carga, pedidos, width, height):
         fantasia_p = Paragraph(str(p.nome_fantasia or ""), style_wrapped)
         obs_p = Paragraph(str(p.obs_carga or ""), style_wrapped)
 
-        peso_total_kg = getattr(p, 'peso_total_kg', 0.0) or 0.0
+        peso_liq_val = getattr(p, 'peso_liquido_total', None)
+        if peso_liq_val is None:
+            peso_liq_val = getattr(p, 'peso_total_kg', 0.0) or 0.0
+
+        ordem_num = int(p.ordem_carregamento) if (p.ordem_carregamento is not None and int(p.ordem_carregamento) > 0) else None
+        carreg_disp = str(ordem_num) if ordem_num is not None else "-"
+        entrega_disp = str(entrega_map[ordem_num]) if ordem_num is not None else "-"
 
         data.append([
             codigo_p,
@@ -776,18 +858,23 @@ def _desenhar_romaneio_logic(c, carga, pedidos, width, height):
             cliente_p,
             fantasia_p,
             str(p.cidade or "")[:20],
-            str(p.ordem_carregamento or ""),
-            _br_number(peso_total_kg, 0),
+            carreg_disp,
+            entrega_disp,
+            _br_number(peso_liq_val, 0),
             obs_p
         ])
 
-    # 8 colunas com soma totalizando 28.3*cm (largura máxima da área imprimível do A4 paisagem)
-    table = Table(data, colWidths=[2.8*cm, 2.2*cm, 6.5*cm, 4.0*cm, 2.8*cm, 1.1*cm, 2.1*cm, 6.8*cm], repeatRows=1)
+    # 9 colunas com soma totalizando 28.3*cm (largura máxima da área imprimível do A4 paisagem)
+    table = Table(data, colWidths=[2.2*cm, 2.0*cm, 5.5*cm, 3.5*cm, 2.4*cm, 3.3*cm, 2.0*cm, 2.1*cm, 5.3*cm], repeatRows=1)
     style = TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), SUPRA_BAR),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-        ('ALIGN', (6, 0), (6, -1), 'RIGHT'),  # Peso Líq. (coluna index 6)
+        ('ALIGN', (5, 0), (6, -1), 'CENTER'), # Carregamento e Entrega
+        ('ALIGN', (7, 0), (7, -1), 'RIGHT'),  # Peso Líq. (coluna index 7)
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 3),
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('FONTSIZE', (0, 0), (-1, -1), 8),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
@@ -817,8 +904,8 @@ def gerar_pdf_romaneio_retirada(db, retirada_id: int) -> bytes:
             c.entrega_municipio as cidade,
             p.peso_total_kg,
             p.status,
-            COALESCE(pw.peso_liquido_total, p.peso_total_kg) as peso_liquido_total,
-            COALESCE(pw.peso_bruto_total, pw.peso_liquido_total, p.peso_total_kg) as peso_bruto_total,
+            COALESCE(pw.peso_liquido_total, p.peso_total_kg, 0) as peso_liquido_total,
+            COALESCE(pw.peso_bruto_total, pw.peso_liquido_total, p.peso_total_kg, 0) as peso_bruto_total,
             c.entrega_observacao_motorista as obs_carga,
             rp.retirada_tipo,
             rp.retirada_nome_terceiro,
@@ -830,8 +917,8 @@ def gerar_pdf_romaneio_retirada(db, retirada_id: int) -> bytes:
         LEFT JOIN (
              SELECT 
                  i.id_pedido,
-                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), i.peso_kg, 0)) as peso_liquido_total,
-                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), i.peso_kg, 0)) as peso_bruto_total
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), 0)) as peso_liquido_total,
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), 0)) as peso_bruto_total
              FROM tb_pedidos_itens i
              LEFT JOIN (
                  SELECT codigo_supra, MAX(CAST(peso AS FLOAT)) as peso, MAX(CAST(peso_bruto AS FLOAT)) as peso_bruto 
@@ -929,7 +1016,10 @@ def gerar_pdf_romaneio_retirada(db, retirada_id: int) -> bytes:
         cliente_p = Paragraph(cliente_txt, style_wrapped)
 
         cidade_p = Paragraph(str(p.cidade or ""), style_wrapped)
-        peso_liq_txt = Paragraph(_br_number(p.peso_total_kg, 0), style_wrapped)
+        peso_liq_val = getattr(p, 'peso_liquido_total', None)
+        if peso_liq_val is None:
+            peso_liq_val = getattr(p, 'peso_total_kg', 0.0) or 0.0
+        peso_liq_txt = Paragraph(_br_number(peso_liq_val, 0), style_wrapped)
 
         ret_resp = "Terceiro" if (p.retirada_tipo or "").upper() == "TERCEIRO" else "Cliente"
         if ret_resp == "Terceiro" and p.retirada_nome_terceiro:
@@ -1106,7 +1196,9 @@ def gerar_pdf_romaneio_novo(db, carga_id: int) -> bytes:
         JOIN tb_pedidos p ON cp.numero_pedido = p.id_pedido::text
         LEFT JOIN public.t_cadastro_cliente_v2 c ON c.cadastro_codigo_da_empresa::text = p.codigo_cliente
         WHERE cp.id_carga = :cid
-        ORDER BY cp.ordem_carregamento DESC NULLS LAST, p.id_pedido DESC
+        ORDER BY CASE WHEN cp.ordem_carregamento IS NOT NULL AND cp.ordem_carregamento > 0 THEN 0 ELSE 1 END,
+                 cp.ordem_carregamento DESC NULLS LAST,
+                 p.id_pedido DESC
     """)
     pedidos = db.execute(sql_pedidos, {"cid": carga_id}).mappings().all()
     
@@ -1136,10 +1228,17 @@ def gerar_pdf_romaneio_novo(db, carga_id: int) -> bytes:
         
         # Fetch items
         sql_itens = text("""
-            SELECT i.codigo, prod.nome_produto as nome, i.quantidade, prod.unidade,
-                   (i.quantidade * CAST(COALESCE(prod.peso, '0') AS FLOAT)) as peso_liquido
+            SELECT i.codigo, COALESCE(prod.nome_produto, i.nome) as nome, i.quantidade, prod.unidade,
+                   (i.quantidade * COALESCE(prod.peso, 0)) as peso_liquido
             FROM tb_pedidos_itens i
-            LEFT JOIN t_cadastro_produto_v2 prod ON prod.codigo_supra = i.codigo
+            LEFT JOIN (
+                SELECT codigo_supra,
+                       MAX(nome_produto) as nome_produto,
+                       MAX(unidade) as unidade,
+                       MAX(CAST(peso AS FLOAT)) as peso
+                FROM t_cadastro_produto_v2
+                GROUP BY codigo_supra
+            ) prod ON prod.codigo_supra = i.codigo
             WHERE i.id_pedido = :pid AND i.quantidade > 0
             ORDER BY peso_liquido DESC
         """)
@@ -1195,13 +1294,20 @@ def gerar_pdf_resumo_produtos_novo(db, carga_id: int) -> bytes:
     y = _draw_header(c, width, height, "Resumo de Produtos", f"Carga #{carga.get('numero_carga') or carga.get('id')} | Data: {data_str}")
     
     sql_itens = text("""
-        SELECT i.codigo, prod.nome_produto as nome, SUM(i.quantidade) as qtd, prod.unidade,
-               SUM(i.quantidade * CAST(COALESCE(prod.peso, '0') AS FLOAT)) as peso_liquido
+        SELECT i.codigo, MAX(COALESCE(prod.nome_produto, i.nome)) as nome, SUM(i.quantidade) as qtd, MAX(prod.unidade) as unidade,
+               SUM(i.quantidade * COALESCE(prod.peso, 0)) as peso_liquido
         FROM tb_cargas_pedidos cp
         JOIN tb_pedidos_itens i ON cp.numero_pedido = i.id_pedido::text
-        LEFT JOIN t_cadastro_produto_v2 prod ON prod.codigo_supra = i.codigo
+        LEFT JOIN (
+            SELECT codigo_supra,
+                   MAX(nome_produto) as nome_produto,
+                   MAX(unidade) as unidade,
+                   MAX(CAST(peso AS FLOAT)) as peso
+            FROM t_cadastro_produto_v2
+            GROUP BY codigo_supra
+        ) prod ON prod.codigo_supra = i.codigo
         WHERE cp.id_carga = :cid AND i.quantidade > 0
-        GROUP BY i.codigo, prod.nome_produto, prod.unidade
+        GROUP BY i.codigo
         ORDER BY peso_liquido DESC
     """)
     itens = db.execute(sql_itens, {"cid": carga_id}).mappings().all()
@@ -1318,10 +1424,16 @@ def gerar_pdf_romaneio_retirada_lote(db, retiradas_ids: list) -> bytes:
         y -= 0.8*cm
         
         sql_itens = text("""
-            SELECT i.codigo, prod.nome_produto as nome, i.quantidade, prod.unidade
+            SELECT i.codigo, COALESCE(prod.nome_produto, i.nome) as nome, i.quantidade, prod.unidade
             FROM tb_retiradas_pedidos rp
             JOIN tb_pedidos_itens i ON rp.numero_pedido = i.id_pedido::text
-            LEFT JOIN t_cadastro_produto_v2 prod ON prod.codigo_supra = i.codigo
+            LEFT JOIN (
+                SELECT codigo_supra,
+                       MAX(nome_produto) as nome_produto,
+                       MAX(unidade) as unidade
+                FROM t_cadastro_produto_v2
+                GROUP BY codigo_supra
+            ) prod ON prod.codigo_supra = i.codigo
             WHERE rp.id_retirada = :rid AND i.quantidade > 0
         """)
         itens = db.execute(sql_itens, {"rid": ret['id']}).mappings().all()
@@ -1372,13 +1484,20 @@ def gerar_pdf_resumo_produtos_retirada_lote(db, retiradas_ids: list) -> bytes:
     y = _draw_header(c, width, height, "Resumo de Retiradas", f"Lote de {len(retiradas_ids)} retiradas")
     
     sql_itens = text("""
-        SELECT i.codigo, prod.nome_produto as nome, SUM(i.quantidade) as qtd, prod.unidade,
-               SUM(i.quantidade * CAST(COALESCE(prod.peso, '0') AS FLOAT)) as peso_liquido
+        SELECT i.codigo, MAX(COALESCE(prod.nome_produto, i.nome)) as nome, SUM(i.quantidade) as qtd, MAX(prod.unidade) as unidade,
+               SUM(i.quantidade * COALESCE(prod.peso, 0)) as peso_liquido
         FROM tb_retiradas_pedidos rp
         JOIN tb_pedidos_itens i ON rp.numero_pedido = i.id_pedido::text
-        LEFT JOIN t_cadastro_produto_v2 prod ON prod.codigo_supra = i.codigo
+        LEFT JOIN (
+            SELECT codigo_supra,
+                   MAX(nome_produto) as nome_produto,
+                   MAX(unidade) as unidade,
+                   MAX(CAST(peso AS FLOAT)) as peso
+            FROM t_cadastro_produto_v2
+            GROUP BY codigo_supra
+        ) prod ON prod.codigo_supra = i.codigo
         WHERE rp.id_retirada = ANY(:ids) AND i.quantidade > 0
-        GROUP BY i.codigo, prod.nome_produto, prod.unidade
+        GROUP BY i.codigo
         ORDER BY peso_liquido DESC
     """)
     itens = db.execute(sql_itens, {"ids": retiradas_ids}).mappings().all()

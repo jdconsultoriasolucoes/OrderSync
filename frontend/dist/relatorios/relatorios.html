@@ -127,10 +127,11 @@
         </ul>
         <div class="os-sidebar-section">Sistema</div>
         <ul>
-            <li><a href="/config_email/config_email.html">
+            
+            <li><a href="/configuracoes.html">
                     <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                    </svg> Configuração E-mail
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg> Configurações
                 </a></li>
             <li><a href="/profile/profile.html">
                     <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -138,12 +139,7 @@
                         <circle cx="12" cy="7" r="4" />
                     </svg> Profile
                 </a></li>
-            <li><a href="/usuarios.html">
-                    <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                    </svg> Usuários
-                </a></li>
+            
             <li><a href="#" onclick="window.Auth.openChangePasswordModal()">
                     <svg class="os-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -220,6 +216,7 @@
                                 </svg>
                                 Exportar PDF
                             </button>
+
                             <button class="os-btn os-btn-primary" id="btn-novo">+ Novo</button>
                         </div>
                     </div>
@@ -350,17 +347,38 @@
             </div>
             <div class="os-modal-body">
                 <div class="os-form-group">
-                    <label>Nome / Descrição da Retirada</label>
-                    <input type="text" id="input-nova-retirada-nome" class="os-input" placeholder="Ex: Retiradas de Sexta" autocomplete="off">
-                </div>
-                <div class="os-form-group" style="margin-top: 15px;">
                     <label>Data da Retirada</label>
                     <input type="date" id="input-nova-retirada-data" class="os-input">
+                </div>
+                <div class="os-form-group" style="margin-top: 15px;">
+                    <label>Observação</label>
+                    <input type="text" id="input-nova-retirada-nome" class="os-input" placeholder="Ex: Retiradas de Sexta" autocomplete="off">
                 </div>
             </div>
             <div class="os-modal-footer">
                 <button class="os-btn os-btn-secondary" id="btn-cancelar-nova-retirada">Cancelar</button>
                 <button class="os-btn os-btn-primary" id="btn-salvar-nova-retirada">Salvar Retirada</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Opções de Exportação Novo PDF -->
+    <div id="modal-export-opcoes" class="os-modal-backdrop" style="display: none;">
+        <div class="os-modal-dialog" style="max-width: 400px;">
+            <div class="os-modal-header">
+                <h3 class="os-modal-title">Opções de Exportação</h3>
+                <button class="os-modal-close" id="modal-export-opcoes-close">&times;</button>
+            </div>
+            <div class="os-modal-body" style="display: flex; flex-direction: column; gap: 15px; padding: 20px;">
+                <button class="os-btn os-btn-primary" id="btn-export-formacao-antigo" style="padding: 12px; font-size: 14px; background-color: #475569; border-color: #475569;">
+                    📄 Formação de Carga
+                </button>
+                <button class="os-btn os-btn-primary" id="btn-export-romaneio-novo" style="padding: 12px; font-size: 14px;">
+                    🚚 Conferência Carga e Descarga
+                </button>
+                <button class="os-btn os-btn-secondary" id="btn-export-resumo-novo" style="padding: 12px; font-size: 14px;">
+                    📦 Exportar Resumo de Produtos
+                </button>
             </div>
         </div>
     </div>
@@ -397,7 +415,7 @@
                     <label style="display: block; margin-bottom: 5px; font-weight: 600;">Veículo de Retirada</label>
                     <div style="display: flex; gap: 20px; align-items: center; margin-bottom: 10px;">
                         <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
-                            <input type="radio" name="radio-config-retirada-veiculo" value="CADASTRADO" checked> Veículo do Cliente
+                            <input type="radio" name="radio-config-retirada-veiculo" value="CADASTRADO" checked> Veículos cadastrados
                         </label>
                         <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
                             <input type="radio" name="radio-config-retirada-veiculo" value="TEMPORARIO"> Veículo Temporário
@@ -460,10 +478,26 @@
                             <input type="date" id="input-busca-pedido-data-fim" class="os-input">
                         </div>
                     </div>
-                    <div style="flex:1">
-                        <label>Filtro Rápido (Cliente/Código):</label>
-                        <input type="text" id="input-busca-pedido-livre" class="os-input"
-                            placeholder="Digite para filtrar a lista abaixo..." autocomplete="off">
+                    <div style="flex:1; display: flex; flex-direction: column; gap: 10px;">
+                        <div>
+                            <label>Filtro Rápido (Cliente/Código):</label>
+                            <input type="text" id="input-busca-pedido-livre" class="os-input"
+                                placeholder="Digite para filtrar a lista abaixo..." autocomplete="off">
+                        </div>
+                        <div style="display: flex; gap: 10px;">
+                            <div style="flex: 1;">
+                                <label>Município:</label>
+                                <input type="text" id="input-busca-pedido-municipio" class="os-input" placeholder="Filtrar por Município">
+                            </div>
+                            <div style="flex: 1;">
+                                <label>Rota Principal:</label>
+                                <input type="text" id="input-busca-pedido-rota-p" class="os-input" placeholder="Filtrar Rota Principal">
+                            </div>
+                            <div style="flex: 1;">
+                                <label>Rota Aprox.:</label>
+                                <input type="text" id="input-busca-pedido-rota-a" class="os-input" placeholder="Filtrar Rota Aprox.">
+                            </div>
+                        </div>
                     </div>
                     <div style="flex: 0 0 auto; display: flex; gap: 8px;">
                         <button class="os-btn os-btn-secondary" id="btn-limpar-busca-pedidos" style="height: 38px;">Limpar Filtros</button>
@@ -517,9 +551,7 @@
     </div>
 
     <!-- Scripts do Módulo -->
-    <script src="relatorios.js"></script>
-    <!-- Scripts do Módulo -->
-    <script src="relatorios.js"></script>
+    <script src="relatorios.js?v=20261201_02"></script>
 </body>
 
 </html>

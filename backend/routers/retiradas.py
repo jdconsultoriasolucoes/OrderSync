@@ -176,8 +176,8 @@ def get_retirada_pedidos_detalhes(id: int, db: Session = Depends(get_db)):
             p.status,
             p.fornecedor,
             'RETIRADA' as modalidade,
-            CAST(COALESCE(p.peso_total_kg, 0) AS FLOAT) AS peso_total,
-            CAST(COALESCE(pb.peso_bruto_total, p.peso_total_kg) AS FLOAT) AS peso_bruto_total,
+            CAST(COALESCE(pb.peso_liquido_total, p.peso_total_kg, 0) AS FLOAT) AS peso_total,
+            CAST(COALESCE(pb.peso_bruto_total, pb.peso_liquido_total, p.peso_total_kg, 0) AS FLOAT) AS peso_bruto_total,
             c.entrega_municipio AS municipio,
             c.entrega_rota_principal AS rota_principal,
             c.entrega_rota_aproximacao AS rota_aproximacao,
@@ -191,14 +191,15 @@ def get_retirada_pedidos_detalhes(id: int, db: Session = Depends(get_db)):
         JOIN tb_pedidos p ON rp.numero_pedido = p.id_pedido::text
         LEFT JOIN (
              SELECT 
-                 id_pedido,
-                 SUM(i.quantidade * COALESCE(prod.peso_bruto, prod.peso, 0)) as peso_bruto_total
+                 i.id_pedido,
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), 0)) as peso_liquido_total,
+                 SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), 0)) as peso_bruto_total
              FROM tb_pedidos_itens i
              LEFT JOIN (
                  SELECT codigo_supra, MAX(CAST(peso AS FLOAT)) as peso, MAX(CAST(peso_bruto AS FLOAT)) as peso_bruto 
                  FROM t_cadastro_produto_v2 GROUP BY codigo_supra
              ) prod ON prod.codigo_supra = i.codigo
-             GROUP BY id_pedido
+             GROUP BY i.id_pedido
         ) pb ON pb.id_pedido = p.id_pedido
         LEFT JOIN t_cadastro_cliente_v2 c ON c.cadastro_codigo_da_empresa::text = p.codigo_cliente
         WHERE rp.id_retirada = :ret_id
@@ -224,8 +225,8 @@ def get_retirada_pedidos_detalhes(id: int, db: Session = Depends(get_db)):
                 p.status,
                 p.fornecedor,
                 'RETIRADA' as modalidade,
-                CAST(COALESCE(p.peso_total_kg, 0) AS FLOAT) AS peso_total,
-                CAST(COALESCE(pb.peso_bruto_total, p.peso_total_kg) AS FLOAT) AS peso_bruto_total,
+                CAST(COALESCE(pb.peso_liquido_total, p.peso_total_kg, 0) AS FLOAT) AS peso_total,
+                CAST(COALESCE(pb.peso_bruto_total, pb.peso_liquido_total, p.peso_total_kg, 0) AS FLOAT) AS peso_bruto_total,
                 c.entrega_municipio AS municipio,
                 c.entrega_rota_principal AS rota_principal,
                 c.entrega_rota_aproximacao AS rota_aproximacao,
@@ -238,14 +239,15 @@ def get_retirada_pedidos_detalhes(id: int, db: Session = Depends(get_db)):
             FROM tb_pedidos p
             LEFT JOIN (
                  SELECT 
-                     id_pedido,
-                     SUM(i.quantidade * COALESCE(prod.peso_bruto, prod.peso, 0)) as peso_bruto_total
+                     i.id_pedido,
+                     SUM(i.quantidade * COALESCE(CAST(prod.peso AS FLOAT), 0)) as peso_liquido_total,
+                     SUM(i.quantidade * COALESCE(CAST(prod.peso_bruto AS FLOAT), CAST(prod.peso AS FLOAT), 0)) as peso_bruto_total
                  FROM tb_pedidos_itens i
                  LEFT JOIN (
                      SELECT codigo_supra, MAX(CAST(peso AS FLOAT)) as peso, MAX(CAST(peso_bruto AS FLOAT)) as peso_bruto 
                      FROM t_cadastro_produto_v2 GROUP BY codigo_supra
                  ) prod ON prod.codigo_supra = i.codigo
-                 GROUP BY id_pedido
+                 GROUP BY i.id_pedido
             ) pb ON pb.id_pedido = p.id_pedido
             LEFT JOIN t_cadastro_cliente_v2 c ON c.cadastro_codigo_da_empresa::text = p.codigo_cliente
             WHERE (p.usar_valor_com_frete = FALSE OR p.usar_valor_com_frete IS NULL)

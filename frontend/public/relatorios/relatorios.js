@@ -1311,11 +1311,13 @@ async function carregarPedidosDaCargaAtiva() {
             });
         }
 
-        // No relatório de romaneio de entrega, classificar a ordem do maior para o menor
-        if (window.activeRelatorio === "romaneio") {
+        // No relatório de romaneio de entrega, formação de carga e histórico, classificar a ordem do maior para o menor (sem ordem / 0 por último)
+        if (window.activeRelatorio === "romaneio" || window.activeRelatorio === "formacao" || window.activeRelatorio === "historico") {
             ped.sort((a, b) => {
-                const valA = (a.ordem_carregamento !== null && a.ordem_carregamento !== undefined && a.ordem_carregamento !== '') ? Number(a.ordem_carregamento) : -Infinity;
-                const valB = (b.ordem_carregamento !== null && b.ordem_carregamento !== undefined && b.ordem_carregamento !== '') ? Number(b.ordem_carregamento) : -Infinity;
+                const rawA = Number(a.ordem_carregamento);
+                const rawB = Number(b.ordem_carregamento);
+                const valA = (a.ordem_carregamento !== null && a.ordem_carregamento !== undefined && a.ordem_carregamento !== '' && !isNaN(rawA) && rawA > 0) ? rawA : -Infinity;
+                const valB = (b.ordem_carregamento !== null && b.ordem_carregamento !== undefined && b.ordem_carregamento !== '' && !isNaN(rawB) && rawB > 0) ? rawB : -Infinity;
                 if (valA !== valB) {
                     return valB - valA; // Do maior para o menor
                 }
@@ -1323,17 +1325,32 @@ async function carregarPedidosDaCargaAtiva() {
             });
         }
 
+        // Mapeamento de ordem para Formação de Carga: Carregamento (maior -> menor) e Entrega (menor -> maior)
+        const validOrdersAsc = Array.from(new Set(
+            ped.map(p => Number(p.ordem_carregamento)).filter(v => !isNaN(v) && v > 0)
+        )).sort((a, b) => a - b);
+        const validOrdersDesc = [...validOrdersAsc].reverse();
+        const entregaOrderMap = {};
+        validOrdersDesc.forEach((valDesc, idx) => {
+            entregaOrderMap[valDesc] = validOrdersAsc[idx];
+        });
+
         // Calcular totais para os cabeçalhos
         const totalLiq = ped.reduce((sum, p) => sum + (parseFloat(p.peso_total) || 0), 0);
         const totalLiqStr = totalLiq.toLocaleString('pt-BR', {minimumFractionDigits: 0, maximumFractionDigits: 0});
 
         // Cabeçalho dinâmico baseado no tipo de relatório
         if (window.activeRelatorio === "formacao" || window.activeRelatorio === "retiradas") {
+            const isFormacao = window.activeRelatorio === "formacao";
             const labelCol = window.activeRelatorio === "retiradas" ? "Retirada" : "Carga";
             tableEl.style.tableLayout = "auto";
-            tableEl.style.minWidth = "1400px";
+            tableEl.style.minWidth = isFormacao ? "1500px" : "1400px";
             theadTable.innerHTML = `
                 <tr>
+                    ${isFormacao ? `
+                        <th style="font-size: 11px; padding: 12px 4px; white-space: nowrap; width: 85px; text-align: center;">Carregamento</th>
+                        <th style="font-size: 11px; padding: 12px 4px; white-space: nowrap; width: 65px; text-align: center;">Entrega</th>
+                    ` : ''}
                     <th style="font-size: 11px; padding: 12px 4px; white-space: nowrap; width: 60px;">${labelCol}</th>
                     <th style="font-size: 11px; padding: 12px 4px; white-space: nowrap; width: 60px;">Pedido</th>
                     <th style="font-size: 11px; padding: 12px 4px; white-space: nowrap; width: 85px; color: #1e40af; text-align: right;">
@@ -1357,7 +1374,7 @@ async function carregarPedidosDaCargaAtiva() {
             `;
         } else if (window.activeRelatorio === "romaneio" || window.activeRelatorio === "historico" || window.activeRelatorio === "historico-retiradas") {
             tableEl.style.tableLayout = "auto";
-            tableEl.style.minWidth = "900px";
+            tableEl.style.minWidth = "980px";
             theadTable.innerHTML = `
                 <tr>
                     <th style="font-size: 11px; white-space: nowrap;">Nº Pedido</th>
@@ -1365,7 +1382,8 @@ async function carregarPedidosDaCargaAtiva() {
                     <th style="font-size: 11px;">Cliente</th>
                     <th style="font-size: 11px;">Nome Fantasia</th>
                     <th style="font-size: 11px; white-space: nowrap;">Município</th>
-                    <th style="width: 62px; font-size: 11px; white-space: nowrap;">Ordem</th>
+                    <th style="width: 85px; font-size: 11px; white-space: nowrap; text-align: center;">Carregamento</th>
+                    <th style="width: 65px; font-size: 11px; white-space: nowrap; text-align: center;">Entrega</th>
                     <th style="font-size: 11px; color: #1e40af; text-align: right; width: 90px; white-space: normal;">
                         Peso Líq.<br>Acum
                         <span style="font-size: 11px; font-weight: 800; background: #dbeafe; padding: 2px 4px; border-radius: 4px; display: block; margin-top: 4px;">${totalLiqStr} kg</span>
@@ -1461,8 +1479,18 @@ async function carregarPedidosDaCargaAtiva() {
                     }
                 }
 
+                const isFormacaoRow = window.activeRelatorio === "formacao";
+                const ordemNum = Number(p.ordem_carregamento);
+                const hasOrdem = p.ordem_carregamento !== null && p.ordem_carregamento !== undefined && p.ordem_carregamento !== '' && !isNaN(ordemNum) && ordemNum > 0;
+                const carregDisp = hasOrdem ? ordemNum : '-';
+                const entregaDisp = hasOrdem ? (entregaOrderMap[ordemNum] ?? '-') : '-';
+
                 h += `
                     <tr ${rowStyle}>
+                        ${isFormacaoRow ? `
+                            <td style="font-size: 12px; padding: 12px 4px; white-space: nowrap; text-align: center; font-weight: 700; color: #1e40af;">${carregDisp}</td>
+                            <td style="font-size: 12px; padding: 12px 4px; white-space: nowrap; text-align: center; font-weight: 700; color: #0f766e;">${entregaDisp}</td>
+                        ` : ''}
                         <td style="font-size: 12px; padding: 12px 4px; white-space: nowrap; width: 60px;">${window.numCargaAtiva || ''}</td>
                         <td style="font-size: 12px; padding: 12px 4px; white-space: nowrap; width: 60px;">
                             <strong>${p.numero_pedido}</strong>
@@ -1488,6 +1516,9 @@ async function carregarPedidosDaCargaAtiva() {
                 `;
             } else if (activeRelatorio === "romaneio" || activeRelatorio === "historico" || activeRelatorio === "historico-retiradas") {
                 const badgeStatus = (p.status_codigo === "CANCELADO") ? '<span style="color: red; font-size: 10px;">Cancelado</span>' : '<span style="color: green; font-size: 10px;">Faturado</span>';
+                const ordemNumRom = Number(p.ordem_carregamento);
+                const hasOrdemRom = p.ordem_carregamento !== null && p.ordem_carregamento !== undefined && p.ordem_carregamento !== '' && !isNaN(ordemNumRom) && ordemNumRom > 0;
+                const entregaDispRom = hasOrdemRom ? (entregaOrderMap[ordemNumRom] ?? '-') : '-';
                 h += `
                     <tr>
                         <td style="font-size: 12px;"><strong>${p.numero_pedido || '-'}</strong></td>
@@ -1495,7 +1526,8 @@ async function carregarPedidosDaCargaAtiva() {
                         <td style="font-size: 12px;">${p.cliente_nome || '-'}</td>
                         <td style="font-size: 12px;">${p.nome_fantasia || '-'}</td>
                         <td style="font-size: 12px;">${p.municipio || '-'}</td>
-                        <td style="vertical-align: top;"><input type="number" class="os-input os-input-sm in-ordem" value="${p.ordem_carregamento || ''}" data-id="${p.id_carga_pedido}" style="padding: 2px; font-size: 12px; height: 32px; text-align: right; width: 60px;" ${window.cargaAtivaReadOnly ? 'disabled' : ''}></td>
+                        <td style="vertical-align: top; text-align: center;"><input type="number" class="os-input os-input-sm in-ordem" value="${hasOrdemRom ? ordemNumRom : ''}" data-id="${p.id_carga_pedido}" style="padding: 2px; font-size: 12px; height: 32px; text-align: center; width: 64px;" ${window.cargaAtivaReadOnly ? 'disabled' : ''}></td>
+                        <td style="font-size: 12px; vertical-align: middle; text-align: center; font-weight: 700; color: #0f766e;">${entregaDispRom}</td>
                         <td style="white-space: nowrap; font-size: 12px; vertical-align: top; text-align: right;">${peso} kg</td>
                         <td style="font-size: 12px; vertical-align: middle;">${badgeStatus}</td>
                         <td style="white-space: nowrap; vertical-align: top; padding-top: 4px; text-align: center;">
